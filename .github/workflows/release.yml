@@ -5,8 +5,14 @@ name: release
 on:
   push:
     tags: ["v*.*.*"]
-  # Re-publish only the Docker Hub description (no image build).
+  # Manual run: re-publish the Docker Hub description, and optionally re-point the floating
+  # tags (X.Y and latest) at an existing release without rebuilding it.
   workflow_dispatch:
+    inputs:
+      retag_version:
+        description: "Existing release to point X.Y and latest at, e.g. v0.1.1 (blank = skip)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -40,10 +46,14 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
-          # Docker Hub tags are immutable, so only the exact release tag is published:
-          # no floating latest or X.Y tag (they could never be moved after the first push).
+          # vX.Y.Z is the immutable release tag. X.Y (newest patch of that minor) and latest
+          # (newest release) are floating, so they must NOT match the Docker Hub immutable-tags
+          # regex, which should be ^v[0-9]+\.[0-9]+\.[0-9]+$ .
+          flavor: latest=false
           tags: |
             type=semver,pattern=v{{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
 
       - uses: docker/build-push-action@v6
         with:
@@ -55,6 +65,31 @@ jobs:
           sbom: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  # Re-point X.Y and latest at an already published release (no rebuild).
+  retag:
+    if: github.event_name == 'workflow_dispatch' && inputs.retag_version != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate version
+        env:
+          VERSION: ${{ inputs.retag_version }}
+        run: |
+          echo "$VERSION" | grep -E -q '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            || { echo "retag_version must look like v1.2.3" >&2; exit 1; }
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Point X.Y and latest at the release
+        env:
+          VERSION: ${{ inputs.retag_version }}
+        run: |
+          minor="$(echo "${VERSION#v}" | cut -d. -f1,2)"
+          docker buildx imagetools create \
+            -t "${IMAGE}:${minor}" -t "${IMAGE}:latest" "${IMAGE}:${VERSION}"
+          docker buildx imagetools inspect "${IMAGE}:${minor}" | head -3
 
   # A separate job so a description failure can never affect the published image.
   description:
