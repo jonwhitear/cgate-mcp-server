@@ -65,3 +65,11 @@ async def mcp_pair(fake: FakeCGate) -> AsyncIterator[tuple[MCPServer, CGateServi
     await service.start()
     yield mcp, service
     await service.stop()
+
+
+@pytest.fixture
+async def write_pair(fake: FakeCGate) -> AsyncIterator[tuple[MCPServer, CGateService]]:
+    mcp, service = create_server(make_settings(fake, read_only=False))
+    await service.start()
+    yield mcp, service
+    await service.stop()

@@ -75,9 +75,9 @@ Taken from live HELP where it exists, otherwise **[guide]**.
 | Network structure | `TREEXML <net>` | units with Type, CatalogueNumber, Version, SerialNo, Address, PartName, Application, Groups. **No group names.** |
 | Group names, units, trigger actions | `DBGETXML //HOME/<net>` | `DBGETXML` needs an address argument **[guide]**; the address form `//HOME/254` works. Contains Application > Group (TagName, Address, optional TagsDLT) and Unit (TagName, UnitType, UnitName, SerialNumber, FirmwareVersion, `<PP Name=.. Value=..>` unit programming parameters). |
 | Single tag | `DBGET //HOME/254/56/<group>/TagName` -> `342 254/56/1/TagName=<name>` | also works for units: `DBGET //HOME/254/p/<unit>/TagName` (verified live in Phase 3) |
-| Set tag | `DBSET <addr>/TagName <value>` | not yet exercised; `HELP DBSET` has no text; failure `446` |
-| Save | `PROJECT SAVE` | Admin **[guide]**; not yet exercised |
-| Trigger | `TRIGGER EVENT <trigger-group-addr> <action>` | action 0-255 or `N%`; Operate **[guide]**; `HELP TRIGGER` lists `EVENT`, `INDICATORKILL`, `LABEL`, `UNICODELABEL`. Not yet exercised. |
+| Set tag | `DBSET <addr>/TagName <value>` | verified live (Phase 4): value sent **unquoted**, spaces preserved (`Study Light TEST`), read back identical via `DBGET`; failure `446` per the guide. `HELP DBSET` has no text. |
+| Save | `PROJECT SAVE` | Admin **[guide]**; verified live at `Program` level, `200 OK` |
+| Trigger | `TRIGGER EVENT <trigger-group-addr> <action>` | action 0-255 or `N%`; Operate **[guide]**; `HELP TRIGGER` lists `EVENT`, `INDICATORKILL`, `LABEL`, `UNICODELABEL`. Verified live (Phase 4): `200 OK`; the kitchen scenes changed the expected "light limit" group levels. |
 | Network list | `NET LIST` | the guide gives `131 network=... state=... InterfaceState=...`; `GET cgate networks` does **not** work |
 | Identify unit | `ID <unit> <type>` | talks to the physical unit on the C-Bus network, so it generates bus traffic; keep it out of the read-only tool set |
 | Login | `LOGIN [<user> <pass>]` | bare `LOGIN` is a read: it reports the current level |
@@ -136,7 +136,22 @@ DBSET DBGETXML NOOP`; `HELP ACCESS` and `HELP TERMINATE_RAMP` return `400`. `FIL
 offers `DIR LS DOWNLOAD SHA256 UPLOAD MKDIR DELETE` and `PROJECT` offers `ARCHIVE`,
 `DIRFULL`, `REPAIR`, which may help a later project-backup tool.
 
-## 6. Things Phase 0 does not settle
+## 6. Phase 4 live findings
+
+- `ON`, `OFF`, `RAMP <addr> <level> <N>s`, `TERMINATERAMP` all `200 OK` on the Study Light (group 0).
+  A 20 s ramp to 255 read back as a linear ~13 levels/second; `TERMINATERAMP` held it at 150.
+- **`GET <group> level` lags writes.** C-Gate updates its cached level only when the C-Bus
+  network echoes the command, so a read immediately after `ON`/`OFF` returned the *old*
+  level (`ON` read back 0, `OFF` read back 255). It was correct within about a second. The
+  `set_group` tool therefore polls for up to 2 s and reports `settled`.
+- A level read mid-ramp returns the in-progress level, so a timed ramp can only be reported
+  as in progress when the tool returns.
+- `list_groups`-style bulk level reads: some groups named in the tag database answer
+  `401 Bad object or device ID.` to `GET ... level` (no live object). Treat as "level unknown".
+- The access level `DBSET` needs is still unknown: this workstation has `Program`, which
+  covers everything.
+
+## 7. Things not settled
 
 - `DBSET` behaviour, access level and whether `PROJECT SAVE` is required (write test, Phase 4).
 - `TRIGGER EVENT` on a live trigger group (Phase 4).

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated
 
 from mcp.server.mcpserver import MCPServer
@@ -10,9 +11,12 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from ..addressing import LIGHTING_APP, TRIGGER_APP
+from ..cgate.protocol import BadObjectError, NotSupportedError, OperationFailedError
 from ..cgate.xml import UnitInfo
 from ..service import CGateService
 from .common import guarded
+
+log = logging.getLogger("cbus_mcp.tools")
 
 READ_ANNOTATIONS = ToolAnnotations(
     read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
@@ -47,7 +51,10 @@ class NetworkSummary(BaseModel):
 class GroupInfo(BaseModel):
     group: int
     name: str
-    level: int | None = Field(default=None, description="0-255, only if include_levels")
+    level: int | None = Field(
+        default=None,
+        description="0-255; only with include_levels, null if C-Gate has no live object",
+    )
     percent: int | None = None
 
 
@@ -156,10 +163,15 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
         for g in groups:
             info = GroupInfo(group=g.address, name=g.name)
             if include_levels and app == LIGHTING_APP:
-                level = int(
-                    (await client.get(addr.group(network, g.address, app), "level"))["level"]
-                )
-                info.level, info.percent = level, _percent(level)
+                try:
+                    values = await client.get(addr.group(network, g.address, app), "level")
+                except (BadObjectError, NotSupportedError, OperationFailedError) as exc:
+                    # Named in the tag database but C-Gate has no live object for it (seen on a
+                    # real install): keep the group, leave the level unknown.
+                    log.debug("no level for group %s: %s", g.address, exc)
+                else:
+                    level = int(values["level"])
+                    info.level, info.percent = level, _percent(level)
             out.append(info)
         return out
 

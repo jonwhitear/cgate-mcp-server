@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import itertools
 import logging
 import re
@@ -27,6 +28,11 @@ from .protocol import (
 from .xml import NetworkTree, TagDatabase, parse_tag_database, parse_tree_xml, xml_text
 
 log = logging.getLogger("cbus_mcp.cgate")
+
+# When set (by the audit module), every *write* command actually sent is appended here.
+COMMAND_RECORDER: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar(
+    "cgate_command_recorder", default=None
+)
 
 # DBGETXML returns the whole tag database as a few very long lines (170 KB observed).
 _STREAM_LIMIT = 64 * 1024 * 1024
@@ -192,6 +198,9 @@ class CGateClient:
             await self._ensure_connected()
             assert self._reader is not None and self._writer is not None  # noqa: S101
             tag = f"c{next(self._ids)}"
+            recorder = COMMAND_RECORDER.get()
+            if recorder is not None and classify(cmd) is not CommandKind.READ:
+                recorder.append(cmd)
             try:
                 async with asyncio.timeout(self._timeout_s):
                     self._writer.write(f"[{tag}] {cmd}\r\n".encode("ascii"))
