@@ -92,11 +92,34 @@ per-language labels.
 
 ## 4. Read-only session (resolves the §6.2a `NET OPEN` question)
 
-- On connect the project `HOME` is already `started` and network 254 is in the
-  `sync/running` state (devops), so **no session or lifecycle command is needed to read**.
-- `NET OPEN`, `PROJECT LOAD/START/USE` all need **Admin** and `NET OPEN` opens the CNI
-  connection and syncs, so they have no place in a read-only session. The client should
-  not issue them at all, and the read-only allowlist must not contain them.
+- **Observed, not guaranteed:** when probed, the project `HOME` was `started` and network
+  254 was `sync/running` (devops), so nothing was needed to read. That is only the current
+  state. After a C-Gate restart, a CNI/USB-serial fault or an operator `NET CLOSE`, the
+  network may be closed, and reads against it would then fail (likely 520 network
+  unavailable or 408). So `NET OPEN` **can be needed** and the server must handle it.
+- `NET OPEN <net>` needs **Admin** (this workstation has Program). Per the guide it opens
+  the port to the CNI and performs an initial sync of the network. It reads from the units
+  and does not change unit or group configuration, but it does generate bus traffic and it
+  fails if the CNI is unreachable. `PROJECT LOAD/START/USE` also need Admin.
+- **Design (supersedes the first draft of this section):**
+  1. On connect, and again before a command fails with 520/408, read state with
+     `PROJECT LIST` (`state=started`) and `NET LIST` (`state=ok`, `InterfaceState=running`).
+     Both are reads.
+  2. If the network is not open, tools return a clear "network not open" error and
+     `/readyz` reports it, with no side effects.
+  3. Opening is **opt-in**: `CBUS_MCP_AUTO_OPEN_NETWORK` (default `false`). When true the
+     server itself issues the exact form `NET OPEN //HOME/<net>` for a configured network,
+     and only when step 1 shows it is closed. It is a separate "session" command class:
+     allowed in read-only mode for exact configured forms only, never reachable from a
+     tool or from agent input, always audit-logged.
+  4. `NET CLOSE`, `NET SYNC`, `PROJECT LOAD/START/USE/SAVE` stay blocked in read-only mode.
+     The same applies to a closed project (`PROJECT START`): report it, do not start it.
+- Observed open state: `NET LIST` -> `131 network=254 State=ok InterfaceState=running`
+  (fixture `tests/fixtures/net_list.txt`). The server should treat anything other than
+  `State=ok` and `InterfaceState=running` as not open.
+- Still to verify on the live server, with Jon present (a deliberate `NET CLOSE` then
+  `NET OPEN` on a quiet network): the `NET LIST` output for the closed state,
+  the error code a read gets against a closed network, and how long `NET OPEN` takes.
 - The probe's allowlist, which the client allowlist should mirror:
   - verbs: `NOOP GET SHOW TREEXML TREE DBGET DBGETXML HELP ID OID`
   - exact forms only: `LOGIN` (no arguments), `PROJECT LIST`

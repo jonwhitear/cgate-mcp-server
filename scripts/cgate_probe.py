@@ -29,7 +29,7 @@ READ_ALLOWLIST = frozenset(
 # Exact read-only forms of verbs that are otherwise write/session commands.
 # Bare LOGIN reports the current access level (HELP LOGIN); PROJECT LIST lists
 # loaded projects. Any argument makes them non-matching and so refused.
-READ_EXACT_FORMS = frozenset({"LOGIN", "PROJECT LIST"})
+READ_EXACT_FORMS = frozenset({"LOGIN", "PROJECT LIST", "NET LIST"})
 
 # Commands whose HELP text the plan needs saved (HELP itself is read-only).
 DEFAULT_HELP_TOPICS = [
@@ -169,6 +169,7 @@ async def main_async(args: argparse.Namespace) -> int:
     await probe.run_step("noop_tagged", "[1] NOOP")
     await probe.run_step("login_access_level", "LOGIN")
     await probe.run_step("project_list", "PROJECT LIST")
+    await probe.run_step("net_list", "NET LIST")
     await probe.run_step("get_cgate_version", "GET cgate version")
     await probe.run_step("get_cgate_networks", "GET cgate networks")
     await probe.run_step("treexml", f"TREEXML {n}")
