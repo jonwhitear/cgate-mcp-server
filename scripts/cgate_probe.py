@@ -199,6 +199,7 @@ async def main_async(args: argparse.Namespace) -> int:
     if args.unit is not None:
         await probe.run_step("get_unit_all", f"GET //{p}/{n}/p/{args.unit} *")
         await probe.run_step("get_unit_params", f"GET //{p}/{n}/p/{args.unit} ?")
+        await probe.run_step("get_unit_param_descriptions", f"GET //{p}/{n}/p/{args.unit} ??")
     await probe.run_step("bad_address", f"GET //{p}/{n}/56/999 level")
     await probe.close()
     return 0

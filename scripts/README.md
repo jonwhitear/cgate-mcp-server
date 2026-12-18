@@ -38,3 +38,23 @@ values, for example:
 ```
 grep -o -h -E "<TagName>[^<]*</TagName>" tests/fixtures/*.txt | sed -E 's/[0-9]+/N/g' | sort | uniq -c
 ```
+
+## cgate_proxy.py
+
+A logging TCP proxy for the Phase 6 spike: point C-Bus Toolkit at it instead of C-Gate and it
+records every line each side sends. It forwards bytes unchanged, so **it is not read-only**:
+whatever the client sends reaches C-Gate. Use it only with the owner present and a non-critical
+unit. See `docs/spike-unit-programming.md` section 4.
+
+```
+# loopback only (same machine as the client)
+uv run python -I scripts/cgate_proxy.py --upstream-host <cgate-host>
+
+# reachable from another machine: you must name the allowed client(s)
+uv run python -I scripts/cgate_proxy.py --upstream-host <cgate-host> \
+  --listen-host 0.0.0.0 --listen-port 20023 --allow-client <toolkit-ip>
+```
+
+The log goes to `captures/proxy-<UTC stamp>.log` (gitignored): `HH:MM:SS.mmm #conn >> line` for
+client to C-Gate and `<<` for the reverse. `LOGIN <user> <password>` is logged as
+`LOGIN <credentials redacted>`, and very long lines are truncated in the log only.

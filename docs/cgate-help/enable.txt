@@ -1,0 +1,5 @@
+101-Help: ENABLE commands:
+101-Help:  ENABLE ? Help for these commands
+101-Help:  ENABLE LABEL - Send label information for this application
+101-Help:  ENABLE REMOVE - Remove any reference to this network variable
+101 Help:  ENABLE SET - Set an enable variable to the given value

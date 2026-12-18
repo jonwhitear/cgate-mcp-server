@@ -1,0 +1,2 @@
+101-Help: Syntax:  LOGOUT
+101 Help: Logs out of the current access level.
