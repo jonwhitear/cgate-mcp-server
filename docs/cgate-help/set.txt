@@ -1,0 +1,6 @@
+101-Help: syntax: SET <object-id> <param-name> <value>
+101-Help: Set the parameter given in <param-name> to the value in
+101-Help: <value> for the object <object-id>.
+101-Help: <object-id> is a network, group, unit, or system entity
+101-Help: <param-name> is a named parameter.
+101 Help: <value> is the value to set the parameter to.

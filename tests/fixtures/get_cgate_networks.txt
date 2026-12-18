@@ -1,0 +1,2 @@
+# command: GET cgate networks
+402 Operation not supported by: cgate (Parameter networks not found)

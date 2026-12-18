@@ -1,0 +1,2 @@
+# command: DBGET //HOME/254/56/1/TagName
+342 254/56/1/TagName=Group 1

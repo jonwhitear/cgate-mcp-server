@@ -1,0 +1,395 @@
+# command: TREEXML 254
+343-Begin XML Snippet
+347-<Network>
+347- <Unit>
+347-  <Type>PCLOCALU</Type>
+347-  <CatalogueNumber>5500PCU</CatalogueNumber>
+347-  <Version>5.4.00</Version>
+347-  <SerialNo>100000.1000</SerialNo>
+347-  <Address>0</Address>
+347-  <PartName>USBPCINT</PartName>
+347-  <Application>255, 255</Application>
+347-  <Groups></Groups>
+347-  <Voltage>30.6</Voltage>
+347-  <Burden>yes</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>DIMDN8</Type>
+347-  <CatalogueNumber>L5508D1A</CatalogueNumber>
+347-  <Version>2.7.00</Version>
+347-  <SerialNo>100001.1001</SerialNo>
+347-  <Address>1</Address>
+347-  <PartName>DIMMER1 </PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>5,10,1,11,12</Groups>
+347-  <Voltage>31.8</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>yes</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>DIMDN8</Type>
+347-  <CatalogueNumber>L5508D1A</CatalogueNumber>
+347-  <Version>1.3.0</Version>
+347-  <SerialNo>100002.1002</SerialNo>
+347-  <Address>2</Address>
+347-  <PartName>DIMMER2 </PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>14,13,19,0,21,3,3,18,22,40</Groups>
+347-  <Voltage>31.0</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>RELDN4</Type>
+347-  <CatalogueNumber>L5504RVF</CatalogueNumber>
+347-  <Version>2.7.00</Version>
+347-  <SerialNo>100003.1003</SerialNo>
+347-  <Address>3</Address>
+347-  <PartName>RELAY1  </PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>6,7,8,2</Groups>
+347-  <Voltage>31.8</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>RELDN12</Type>
+347-  <CatalogueNumber>L5512RVF</CatalogueNumber>
+347-  <Version>2.7.00</Version>
+347-  <SerialNo>100004.1004</SerialNo>
+347-  <Address>4</Address>
+347-  <PartName>RELAY2  </PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>25,24,23,26,38,9,16,34,35,37,39</Groups>
+347-  <Voltage>31.7</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>DIMDN8</Type>
+347-  <CatalogueNumber>L5508D1A</CatalogueNumber>
+347-  <Version>2.7.00</Version>
+347-  <SerialNo>100005.1005</SerialNo>
+347-  <Address>5</Address>
+347-  <PartName>DIMMER3 </PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>27,37,28,30,32,17,43,252,41</Groups>
+347-  <Voltage>31.5</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>SENPIRIB</Type>
+347-  <CatalogueNumber>5753L</CatalogueNumber>
+347-  <Version>1.2.67</Version>
+347-  <SerialNo>100006.1006</SerialNo>
+347-  <Address>6</Address>
+347-  <PartName>HALLSENS</PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>28,27,46,50</Groups>
+347-  <Voltage>29.9</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEYB2</Type>
+347-  <CatalogueNumber>5082NL</CatalogueNumber>
+347-  <Version>2.5.00</Version>
+347-  <SerialNo>100007.1007</SerialNo>
+347-  <Address>7</Address>
+347-  <PartName>BED3SW  </PartName>
+347-  <Application>56, 202</Application>
+347-  <Groups>30,249</Groups>
+347-  <Voltage>30.6</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>RELAY4</Type>
+347-  <CatalogueNumber>5504RDP</CatalogueNumber>
+347-  <Version>1.00</Version>
+347-  <SerialNo>{none}</SerialNo>
+347-  <Address>8</Address>
+347-  <PartName>RELAY3  </PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>44,55,45,56</Groups>
+347-  <Voltage></Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEYB2</Type>
+347-  <CatalogueNumber>5082NL</CatalogueNumber>
+347-  <Version>2.5.00</Version>
+347-  <SerialNo>100008.1008</SerialNo>
+347-  <Address>9</Address>
+347-  <PartName>MBR_LHS </PartName>
+347-  <Application>56, 202</Application>
+347-  <Groups>23,251,249</Groups>
+347-  <Voltage>30.9</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEYB4</Type>
+347-  <CatalogueNumber>5084NL</CatalogueNumber>
+347-  <Version>2.4.00</Version>
+347-  <SerialNo>100009.1009</SerialNo>
+347-  <Address>10</Address>
+347-  <PartName>MBR_SW  </PartName>
+347-  <Application>56, 202</Application>
+347-  <Groups>17,23,24,249</Groups>
+347-  <Voltage>30.7</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>SENPILL</Type>
+347-  <CatalogueNumber>5753PEIRL</CatalogueNumber>
+347-  <Version>2.3.00</Version>
+347-  <SerialNo>100010.1010</SerialNo>
+347-  <Address>11</Address>
+347-  <PartName>KITCH_MS</PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>21,3,19,49,54,5</Groups>
+347-  <Voltage>30.6</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEYE1</Type>
+347-  <CatalogueNumber>5031NMML</CatalogueNumber>
+347-  <Version>2.4.00</Version>
+347-  <SerialNo>100011.1011</SerialNo>
+347-  <Address>12</Address>
+347-  <PartName>STUDY_SW</PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>0,249</Groups>
+347-  <Voltage>30.7</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEYE1</Type>
+347-  <CatalogueNumber>5031NMML</CatalogueNumber>
+347-  <Version>2.4.00</Version>
+347-  <SerialNo>100012.1012</SerialNo>
+347-  <Address>13</Address>
+347-  <PartName>GUEST_SW</PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>14,249</Groups>
+347-  <Voltage>30.6</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEYB4</Type>
+347-  <CatalogueNumber>5084NL</CatalogueNumber>
+347-  <Version>2.5.00</Version>
+347-  <SerialNo>100013.1013</SerialNo>
+347-  <Address>14</Address>
+347-  <PartName>BATH_SW </PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>11,8,6,7,249</Groups>
+347-  <Voltage>30.4</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEYE4</Type>
+347-  <CatalogueNumber>5031NMML</CatalogueNumber>
+347-  <Version>2.4.00</Version>
+347-  <SerialNo>100014.1014</SerialNo>
+347-  <Address>15</Address>
+347-  <PartName>FRONT_SW</PartName>
+347-  <Application>56, 202</Application>
+347-  <Groups>250,1,254,42,251,249</Groups>
+347-  <Voltage>35.0</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEYEIR1</Type>
+347-  <CatalogueNumber>5031NMMIRL</CatalogueNumber>
+347-  <Version>2.3.00</Version>
+347-  <SerialNo>100015.1015</SerialNo>
+347-  <Address>16</Address>
+347-  <PartName>LOUN_SW </PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>12,1,249</Groups>
+347-  <Voltage>30.7</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEYB2</Type>
+347-  <CatalogueNumber>5082NL</CatalogueNumber>
+347-  <Version>2.5.00</Version>
+347-  <SerialNo>100016.1016</SerialNo>
+347-  <Address>17</Address>
+347-  <PartName>MBR_RHS </PartName>
+347-  <Application>56, 202</Application>
+347-  <Groups>24,251,249</Groups>
+347-  <Voltage>30.7</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>SENPIRIB</Type>
+347-  <CatalogueNumber>5753L</CatalogueNumber>
+347-  <Version>2.4.00</Version>
+347-  <SerialNo>100017.1017</SerialNo>
+347-  <Address>18</Address>
+347-  <PartName>STAIRSEN</PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>28,27</Groups>
+347-  <Voltage>31.0</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEY1</Type>
+347-  <CatalogueNumber>5031N</CatalogueNumber>
+347-  <Version>1.2.67</Version>
+347-  <SerialNo>100018.1018</SerialNo>
+347-  <Address>19</Address>
+347-  <PartName>GUEST_WR</PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>9,249</Groups>
+347-  <Voltage>30.4</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>RELDF1</Type>
+347-  <CatalogueNumber>L5501RFCP</CatalogueNumber>
+347-  <Version>2.6.00</Version>
+347-  <SerialNo>100019.1019</SerialNo>
+347-  <Address>20</Address>
+347-  <PartName>SFR_B2  </PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>33</Groups>
+347-  <Voltage>30.9</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>RELDF1</Type>
+347-  <CatalogueNumber>L5501RFCP</CatalogueNumber>
+347-  <Version>2.6.00</Version>
+347-  <SerialNo>100020.1020</SerialNo>
+347-  <Address>21</Address>
+347-  <PartName>SFR_MB  </PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>4</Groups>
+347-  <Voltage>30.9</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>RELDF1</Type>
+347-  <CatalogueNumber>L5501RFCP</CatalogueNumber>
+347-  <Version>2.6.00</Version>
+347-  <SerialNo>100021.1021</SerialNo>
+347-  <Address>22</Address>
+347-  <PartName>SFR_B3  </PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>31</Groups>
+347-  <Voltage>30.6</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEYE4</Type>
+347-  <CatalogueNumber>5031NMML</CatalogueNumber>
+347-  <Version>2.4.00</Version>
+347-  <SerialNo>100022.1022</SerialNo>
+347-  <Address>23</Address>
+347-  <PartName>KITCH_SW</PartName>
+347-  <Application>56, 202</Application>
+347-  <Groups>15,19,21,3,5,249</Groups>
+347-  <Voltage>30.7</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEYGL5</Type>
+347-  <CatalogueNumber>5055EDL</CatalogueNumber>
+347-  <Version>5.4.00</Version>
+347-  <SerialNo>100023.1023</SerialNo>
+347-  <Address>24</Address>
+347-  <PartName>KITDLT  </PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups></Groups>
+347-  <Voltage>30.9</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEYB4</Type>
+347-  <CatalogueNumber>5084NL</CatalogueNumber>
+347-  <Version>2.5.00</Version>
+347-  <SerialNo>100024.1024</SerialNo>
+347-  <Address>25</Address>
+347-  <PartName>BATH2_SW</PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>37,34,35,38,249</Groups>
+347-  <Voltage>30.6</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>SENPIROA</Type>
+347-  <CatalogueNumber>5750WPL</CatalogueNumber>
+347-  <Version>2.4.00</Version>
+347-  <SerialNo>100025.1025</SerialNo>
+347-  <Address>26</Address>
+347-  <PartName>SENSFRON</PartName>
+347-  <Application>56, 202</Application>
+347-  <Groups>16,2,53</Groups>
+347-  <Voltage>31.0</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>SENPIROA</Type>
+347-  <CatalogueNumber>5750WPL</CatalogueNumber>
+347-  <Version>2.4.00</Version>
+347-  <SerialNo>100026.1026</SerialNo>
+347-  <Address>27</Address>
+347-  <PartName>SENSSIDE</PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>16,2,53</Groups>
+347-  <Voltage>31.0</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>SENPIRIA</Type>
+347-  <CatalogueNumber>5751L</CatalogueNumber>
+347-  <Version>2.3.00</Version>
+347-  <SerialNo>100027.1027</SerialNo>
+347-  <Address>28</Address>
+347-  <PartName>CELLSENS</PartName>
+347-  <Application>56, 255</Application>
+347-  <Groups>44,52</Groups>
+347-  <Voltage>30.9</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347- <Unit>
+347-  <Type>KEYB2</Type>
+347-  <CatalogueNumber>5082NL</CatalogueNumber>
+347-  <Version>2.5.00</Version>
+347-  <SerialNo>100028.1028</SerialNo>
+347-  <Address>29</Address>
+347-  <PartName>BED2SW  </PartName>
+347-  <Application>56, 202</Application>
+347-  <Groups>32,249</Groups>
+347-  <Voltage>30.6</Voltage>
+347-  <Burden>no</Burden>
+347-  <Clock>no</Clock>
+347- </Unit>
+347-</Network>
+344 End XML Snippet

@@ -1,0 +1,7 @@
+101-Help: syntax: RAMP <object-id> <ramp level> <time> [FORCE]
+101-Help: Sends a ramp message to the specified object, ramping to the <level> in the <time>
+101-Help: <object-id> must resolve to a CBus Group or other object that can be ramped.
+101-Help: <level> is between 0 and 255
+101-Help: <time> is a number of seconds follwed by 's' or a number of
+101-Help: minutes followed by 'm'.
+101 Help: FORCE issues the message regardless of network state.

@@ -1,0 +1,8 @@
+101-Help: LIGHTING commands:
+101-Help:  LIGHTING ? Help for these commands
+101-Help:  LIGHTING LABEL - Send label information for this application
+101-Help:  LIGHTING OFF - 
+101-Help:  LIGHTING ON - 
+101-Help:  LIGHTING RAMP - 
+101-Help:  LIGHTING TERMINATERAMP - 
+101 Help:  LIGHTING UNICODELABEL - 

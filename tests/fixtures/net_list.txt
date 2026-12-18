@@ -1,0 +1,2 @@
+# command: NET LIST
+131 network=254 State=ok InterfaceState=running

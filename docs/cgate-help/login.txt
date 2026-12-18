@@ -1,0 +1,5 @@
+101-Help: Syntax:  LOGIN  [<username> <password>]
+101-Help: Enter a valid username and password to be allocated the
+101-Help: access level of the username you give.
+101-Help: Leaving out the username and password gives a response indicating
+101 Help: the current access level.

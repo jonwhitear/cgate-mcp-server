@@ -1,0 +1,6 @@
+101-Help: TRIGGER commands:
+101-Help:  TRIGGER ? Help for these commands
+101-Help:  TRIGGER EVENT - Send a trigger event command to the network
+101-Help:  TRIGGER INDICATORKILL - Send a trigger indicator-kill command to the network
+101-Help:  TRIGGER LABEL - Send label information for this application
+101 Help:  TRIGGER UNICODELABEL - 
