@@ -1,4 +1,6 @@
 {{- if .Values.networkPolicy.enabled }}
+{{- $ns := required "networkPolicy.cgate.namespace is required when networkPolicy.enabled" .Values.networkPolicy.cgate.namespace -}}
+{{- $labels := required "networkPolicy.cgate.podLabels is required when networkPolicy.enabled" .Values.networkPolicy.cgate.podLabels -}}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -19,10 +21,10 @@ spec:
     - to:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ .Values.networkPolicy.cgate.namespace }}
+              kubernetes.io/metadata.name: {{ $ns }}
           podSelector:
             matchLabels:
-              {{- toYaml .Values.networkPolicy.cgate.podLabels | nindent 14 }}
+              {{- toYaml $labels | nindent 14 }}
       ports:
         - protocol: TCP
           port: {{ .Values.cgate.port }}

@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: azure/setup-helm@v4
         if: hashFiles('charts/cbus-mcp/Chart.yaml') != ''
-      - run: helm lint charts/cbus-mcp --set cgate.host=cgate.example --set cgate.project=HOME
+      - run: helm lint charts/cbus-mcp -f charts/cbus-mcp/values.example.yaml
         if: hashFiles('charts/cbus-mcp/Chart.yaml') != ''
       - uses: docker/setup-buildx-action@v3
         if: hashFiles('Dockerfile') != ''

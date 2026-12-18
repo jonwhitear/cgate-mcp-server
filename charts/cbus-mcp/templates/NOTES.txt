@@ -12,4 +12,4 @@ C-Gate authorises clients by source IP (config/access.txt). Pod IPs are not stab
 that C-Gate accepts this pod:
   kubectl -n {{ .Release.Namespace }} get pod -l app={{ include "cbus-mcp.name" . }} -o wide
   kubectl -n {{ .Release.Namespace }} port-forward deploy/{{ include "cbus-mcp.name" . }} 8080:8080
-  curl -s localhost:8080/readyz     # 200 and "networks": {"254": "open"} once C-Gate accepts it
+  curl -s localhost:8080/readyz     # 200 with every network "open" once C-Gate accepts it

@@ -5,10 +5,10 @@ image:
   pullPolicy: IfNotPresent
 
 cgate:
-  host: ""        # required, e.g. the in-cluster service name of C-Gate
-  port: 20023     # plain command port
-  project: ""     # required, e.g. HOME
-  networks: "254" # comma list; tools reject any other network
+  host: ""      # required: hostname or IP of the C-Gate server
+  port: 20023   # plain command port
+  project: ""   # required: C-Gate project name
+  networks: ""  # required: comma list of C-Bus network numbers; tools reject any other
   timeoutSeconds: 10
 
 # Writes are off unless you turn them on deliberately.
@@ -32,16 +32,17 @@ service:
   annotations: {}
 
 # Optional. Selects by namespace and pod labels, not CIDR: egress to C-Gate and DNS only.
+# Only for a C-Gate running inside the same cluster. Set cgate.namespace and cgate.podLabels
+# to match its pods, and dns.* to match your cluster DNS (kube-dns by default).
 networkPolicy:
   enabled: false
   cgate:
-    namespace: home
-    podLabels:
-      app: cgate
+    namespace: ""
+    podLabels: {}
   dns:
     namespace: kube-system
     podLabels:
-      k8s-app: coredns
+      k8s-app: kube-dns
   # Extra ingress peers (list of NetworkPolicyPeer). Empty leaves ingress unrestricted.
   ingressFrom: []
 

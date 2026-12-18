@@ -1,5 +1,6 @@
 {{- $host := required "cgate.host is required" .Values.cgate.host -}}
 {{- $project := required "cgate.project is required" .Values.cgate.project -}}
+{{- $networks := required "cgate.networks is required, e.g. \"254\"" .Values.cgate.networks -}}
 {{- $secret := required "auth.secretName is required (an existing Secret holding the bearer token)" .Values.auth.secretName -}}
 apiVersion: apps/v1
 kind: Deployment
@@ -44,7 +45,7 @@ spec:
             - name: CBUS_MCP_CGATE_PROJECT
               value: {{ $project | quote }}
             - name: CBUS_MCP_CGATE_NETWORKS
-              value: {{ .Values.cgate.networks | quote }}
+              value: {{ $networks | quote }}
             - name: CBUS_MCP_CGATE_TIMEOUT_S
               value: {{ .Values.cgate.timeoutSeconds | quote }}
             - name: CBUS_MCP_READ_ONLY

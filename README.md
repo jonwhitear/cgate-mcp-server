@@ -88,7 +88,7 @@ kubectl -n <ns> create secret generic cbus-mcp --from-literal=token="$(openssl r
 helm upgrade --install cbus-mcp charts/cbus-mcp -n <ns> -f my-values.yaml
 ```
 
-`my-values.yaml` must set `cgate.host` and `cgate.project`, and should pin `image.tag`. Keep it
+`my-values.yaml` must set `cgate.host`, `cgate.project` and `cgate.networks`, and should pin `image.tag` (see `charts/cbus-mcp/values.example.yaml`). Keep it
 out of this repo. The chart never creates the Secret. It deploys one replica with `Recreate`,
 a ClusterIP Service `cbus-mcp` on 8080 (selector label `app: cbus-mcp`), liveness on
 `/healthz` and readiness on `/readyz`. `readOnly` defaults to true. An optional NetworkPolicy
