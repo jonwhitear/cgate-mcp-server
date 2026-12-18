@@ -1,0 +1,96 @@
+# cbus-mcp
+
+An [MCP](https://modelcontextprotocol.io) server that lets an AI agent (Claude Code, Claude
+Desktop, or any MCP client) read and control a **Clipsal C-Bus** installation through an
+existing **C-Gate** server.
+
+It speaks only to C-Gate's TCP command port. It never talks to the C-Bus network or the
+CNI/PCI directly, and it does not include or replace C-Gate.
+
+**Read-only by default.** Write tools are not even registered unless you turn them on.
+
+Source, docs and Helm chart: https://github.com/jonwhitear/cgate-mcp-server
+
+## What it can do
+
+| Tool | Purpose | Mode |
+|---|---|---|
+| `list_networks`, `list_units`, `get_unit` | Networks, units and every parameter C-Gate holds for a unit | read |
+| `list_groups`, `get_group_level`, `get_tag` | Named lighting groups, current levels, tag-database names | read |
+| `list_triggers` | Trigger-control groups and their named actions (scenes) | read |
+| `set_group` | Switch, ramp or terminate a lighting group | write |
+| `trigger_action` | Fire a trigger-control action (scene) | write |
+| `set_tag` | Rename a group or unit in the C-Gate tag database | write |
+
+Lighting (application 56) and trigger control (application 202) are supported.
+
+## Safety
+
+- `CBUS_MCP_READ_ONLY` defaults to `true`. In that mode the C-Gate client refuses any command
+  that is not on a fail-closed read allowlist before it writes a byte to the socket.
+- Write tools carry the MCP `destructiveHint`, so clients ask before running them.
+- Every write is audit-logged as JSON (what, by which tool, the exact C-Gate command, the
+  previous and resulting values). Config writes return the previous value as a restore point.
+- Inputs are validated: configured networks only, bounded numbers, no injection into commands.
+- The HTTP transport requires a bearer token and refuses to start without one. Run it on a
+  trusted LAN or VPN only, never on the public internet: C-Gate's command port is unencrypted
+  and authorises clients by source IP.
+
+## Quick start
+
+```
+docker run -d --read-only -p 8080:8080 \
+  -e CBUS_MCP_CGATE_HOST=<c-gate host> \
+  -e CBUS_MCP_CGATE_PROJECT=<project name> \
+  -e CBUS_MCP_CGATE_NETWORKS=<network number> \
+  -e CBUS_MCP_AUTH_TOKEN=<a long random token> \
+  jonwhitear/cbus-mcp:v0.1.0
+```
+
+Then point an MCP client at it:
+
+```
+claude mcp add --transport http cbus http://<host>:8080/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+For a local client without HTTP, use stdio (no token needed; the process that starts it is
+the trust boundary):
+
+```
+docker run -i --rm -e CBUS_MCP_TRANSPORT=stdio \
+  -e CBUS_MCP_CGATE_HOST=<c-gate host> -e CBUS_MCP_CGATE_PROJECT=<project> \
+  -e CBUS_MCP_CGATE_NETWORKS=<network> jonwhitear/cbus-mcp:v0.1.0
+```
+
+`GET /healthz` is liveness. `GET /readyz` returns 200 only when C-Gate is reachable and every
+configured network is open.
+
+## Configuration
+
+| Variable | Default | Notes |
+|---|---|---|
+| `CBUS_MCP_CGATE_HOST` | required | C-Gate host or IP |
+| `CBUS_MCP_CGATE_PORT` | `20023` | plain command port |
+| `CBUS_MCP_CGATE_PROJECT` | required | C-Gate project name |
+| `CBUS_MCP_CGATE_NETWORKS` | required | comma list; other networks are rejected |
+| `CBUS_MCP_READ_ONLY` | `true` | set `false` to enable the write tools |
+| `CBUS_MCP_AUTO_OPEN_NETWORK` | `false` | let the server issue `NET OPEN` for a closed configured network |
+| `CBUS_MCP_TRANSPORT` | `http` | `http` (Streamable HTTP) or `stdio` |
+| `CBUS_MCP_AUTH_TOKEN` | required for `http` | bearer token |
+| `CBUS_MCP_ALLOWED_HOSTS` | empty | Host allowlist for `/mcp` |
+| `CBUS_MCP_UID` / `CBUS_MCP_GID` | `10001` | when started as root, drop to this user (1-65534) |
+
+## The image
+
+- Multi-arch: `linux/amd64` and `linux/arm64`. Tags: `vX.Y.Z` (pin this), `X.Y`, `latest`.
+- Runs as a non-root user (10001 by default) and works as any UID with a read-only root
+  filesystem. Contains only the server: no C-Gate, no configuration, no secrets.
+- Needs C-Gate to accept the container's source IP (C-Gate's `access.txt`).
+
+## Kubernetes
+
+A generic Helm chart is in the repository under `charts/cbus-mcp`. Keep your site-specific
+values in your own deployment repo.
+
+MIT licensed. Not affiliated with Clipsal or Schneider Electric.
