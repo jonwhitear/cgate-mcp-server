@@ -7,6 +7,7 @@ the read-before-write advice in the descriptions.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
@@ -29,6 +30,13 @@ SCENE_ANNOTATIONS = ToolAnnotations(
 )
 
 
+# C-Gate updates its cached level only when the C-Bus network echoes the command, so a read
+# straight after a write sees the old value (observed live). Poll briefly instead.
+SETTLE_TIMEOUT_S = 2.0
+SETTLE_INTERVAL_S = 0.1
+RAMP_PEEK_S = 0.5
+
+
 class SetGroupResult(BaseModel):
     network: int
     group: int
@@ -37,8 +45,13 @@ class SetGroupResult(BaseModel):
     requested_level: int | None = Field(
         description="Level the command asked for; null for terminate"
     )
-    applied_level: int = Field(description="Level read back just after the command (0-255)")
+    applied_level: int = Field(description="Last level observed after the command (0-255)")
     applied_percent: int
+    settled: bool | None = Field(
+        description="True if applied_level reached requested_level; false if it had not "
+        "within the wait (ramp still running, or C-Gate slow to update); null for terminate"
+    )
+    note: str = ""
 
 
 class TriggerResult(BaseModel):
@@ -71,6 +84,18 @@ def register_write_tools(mcp: MCPServer, service: CGateService) -> None:
             raise ProtocolError(f"no level in response for {address}")
         return int(values["level"])
 
+    async def settle(address: str, target: int) -> tuple[int, bool]:
+        """Poll until the level equals ``target`` or SETTLE_TIMEOUT_S passes."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + SETTLE_TIMEOUT_S
+        while True:
+            level = await read_level(address)
+            if level == target:
+                return level, True
+            if loop.time() >= deadline:
+                return level, False
+            await asyncio.sleep(SETTLE_INTERVAL_S)
+
     @mcp.tool(annotations=WRITE_ANNOTATIONS)
     @guarded
     async def set_group(
@@ -92,7 +117,9 @@ def register_write_tools(mcp: MCPServer, service: CGateService) -> None:
         """Switch or ramp a lighting group. This changes a real light.
 
         Check the current state with get_group_level first and tell the user what you are about
-        to change. The result reports the level before and after (previous_level, applied_level).
+        to change. The result reports the level before (previous_level) and as observed after
+        (applied_level); check "settled" and "note", because C-Gate can be slow to report the new
+        level and a timed ramp is still in progress when the tool returns.
         """
         if action == "ramp":
             if level is None:
@@ -113,6 +140,8 @@ def register_write_tools(mcp: MCPServer, service: CGateService) -> None:
             },
         ) as entry:
             previous = await read_level(address)
+            settled: bool | None
+            note = ""
             if action == "on":
                 await client.on(address)
             elif action == "off":
@@ -122,8 +151,21 @@ def register_write_tools(mcp: MCPServer, service: CGateService) -> None:
                 await client.ramp(address, level, duration_s or 0)
             else:
                 await client.terminate_ramp(address)
-            applied = await read_level(address)
-            entry.note(previous=previous, requested=requested, applied=applied)
+            if action == "terminate":
+                await asyncio.sleep(SETTLE_INTERVAL_S * 3)
+                applied, settled = await read_level(address), None
+                note = "Ramp terminated; applied_level is the level it stopped at."
+            elif action == "ramp" and duration_s:
+                await asyncio.sleep(RAMP_PEEK_S)
+                applied = await read_level(address)
+                settled = applied == requested
+                note = f"Ramp of {duration_s}s started; applied_level is an in-progress reading."
+            else:
+                assert requested is not None  # noqa: S101 - on/off/ramp always have a target
+                applied, settled = await settle(address, requested)
+                if not settled:
+                    note = "C-Gate still reports the old level; check the light and re-read it."
+            entry.note(previous=previous, requested=requested, applied=applied, settled=settled)
         return SetGroupResult(
             network=network,
             group=group,
@@ -132,6 +174,8 @@ def register_write_tools(mcp: MCPServer, service: CGateService) -> None:
             requested_level=requested,
             applied_level=applied,
             applied_percent=_percent(applied),
+            settled=settled,
+            note=note,
         )
 
     @mcp.tool(annotations=SCENE_ANNOTATIONS)

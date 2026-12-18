@@ -78,6 +78,7 @@ async def test_set_group_on_off(write_pair: Pair, fake: FakeCGate) -> None:
     data = await ok(write_pair, "set_group", {"network": 254, "group": 0, "action": "on"})
     assert data["previous_level"] == 0 and data["applied_level"] == 255
     assert data["requested_level"] == 255 and data["applied_percent"] == 100
+    assert data["settled"] is True
     assert fake.levels[0] == 255
     data = await ok(write_pair, "set_group", {"network": 254, "group": 0, "action": "off"})
     assert data["previous_level"] == 255 and data["applied_level"] == 0 and fake.levels[0] == 0
@@ -89,8 +90,37 @@ async def test_set_group_ramp_and_terminate(write_pair: Pair, fake: FakeCGate) -
     assert data["requested_level"] == 128 and data["applied_level"] == 128
     assert "RAMP //HOME/254/56/0 128 4s" in verbs(fake)
     data = await ok(write_pair, "set_group", {"network": 254, "group": 0, "action": "terminate"})
-    assert data["requested_level"] is None
+    assert data["requested_level"] is None and data["settled"] is None
     assert "TERMINATERAMP //HOME/254/56/0" in verbs(fake)
+
+
+async def test_set_group_waits_for_laggy_cgate_to_catch_up(
+    write_pair: Pair, fake: FakeCGate
+) -> None:
+    """Real C-Gate reports the old level for a moment after a write (seen live)."""
+    fake.apply_delay_s = 0.25
+    data = await ok(write_pair, "set_group", {"network": 254, "group": 0, "action": "on"})
+    assert data["applied_level"] == 255 and data["settled"] is True and data["note"] == ""
+    assert data["previous_level"] == 0
+
+
+async def test_set_group_reports_when_the_level_never_settles(
+    write_pair: Pair, fake: FakeCGate, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from cbus_mcp.tools import write
+
+    monkeypatch.setattr(write, "SETTLE_TIMEOUT_S", 0.3)
+    fake.apply_delay_s = 30.0
+    data = await ok(write_pair, "set_group", {"network": 254, "group": 0, "action": "on"})
+    assert data["settled"] is False and data["applied_level"] == 0
+    assert "old level" in data["note"]
+
+
+async def test_timed_ramp_is_reported_as_in_progress(write_pair: Pair, fake: FakeCGate) -> None:
+    args = {"network": 254, "group": 0, "action": "ramp", "level": 200, "duration_s": 8}
+    fake.apply_delay_s = 30.0  # the fake never reaches the target within the test
+    data = await ok(write_pair, "set_group", args)
+    assert data["settled"] is False and "in-progress" in data["note"]
 
 
 async def test_a_read_always_precedes_the_write(write_pair: Pair, fake: FakeCGate) -> None:

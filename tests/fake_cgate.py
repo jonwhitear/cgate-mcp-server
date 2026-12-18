@@ -34,6 +34,7 @@ class FakeCGate:
         self.saved = 0
         self.network_open = True
         self.bad_groups: set[int] = set()  # groups whose level read answers 401
+        self.apply_delay_s = 0.0  # lag before a lighting command shows in GET level (real C-Gate)
         self.dbset_fails = False  # DBSET answers 446
         self.dbset_mangles = False  # DBSET stores a different value than sent
         self.save_fails = False  # PROJECT SAVE answers 466
@@ -183,9 +184,17 @@ class FakeCGate:
         if group is None:
             return [f"401 Bad object or device ID: {' '.join(words[1:])}"]
         if verb == "ON":
-            self.levels[group] = 255
+            self._apply(group, 255)
         elif verb == "OFF":
-            self.levels[group] = 0
+            self._apply(group, 0)
         elif verb == "RAMP":
-            self.levels[group] = int(words[2])
+            self._apply(group, int(words[2]))
         return ["200 OK."]
+
+    def _apply(self, group: int, level: int) -> None:
+        if self.apply_delay_s:
+            asyncio.get_running_loop().call_later(
+                self.apply_delay_s, self.levels.__setitem__, group, level
+            )
+        else:
+            self.levels[group] = level
