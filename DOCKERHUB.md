@@ -44,7 +44,7 @@ docker run -d --read-only -p 8080:8080 \
   -e CBUS_MCP_CGATE_PROJECT=<project name> \
   -e CBUS_MCP_CGATE_NETWORKS=<network number> \
   -e CBUS_MCP_AUTH_TOKEN=<a long random token> \
-  jonwhitear/cbus-mcp:v0.1.0
+  jonwhitear/cbus-mcp:v0.1.1
 ```
 
 Then point an MCP client at it:
@@ -60,7 +60,7 @@ the trust boundary):
 ```
 docker run -i --rm -e CBUS_MCP_TRANSPORT=stdio \
   -e CBUS_MCP_CGATE_HOST=<c-gate host> -e CBUS_MCP_CGATE_PROJECT=<project> \
-  -e CBUS_MCP_CGATE_NETWORKS=<network> jonwhitear/cbus-mcp:v0.1.0
+  -e CBUS_MCP_CGATE_NETWORKS=<network> jonwhitear/cbus-mcp:v0.1.1
 ```
 
 `GET /healthz` is liveness. `GET /readyz` returns 200 only when C-Gate is reachable and every
@@ -79,13 +79,14 @@ configured network is open.
 | `CBUS_MCP_TRANSPORT` | `http` | `http` (Streamable HTTP) or `stdio` |
 | `CBUS_MCP_AUTH_TOKEN` | required for `http` | bearer token |
 | `CBUS_MCP_ALLOWED_HOSTS` | empty | Host allowlist for `/mcp` |
-| `CBUS_MCP_UID` / `CBUS_MCP_GID` | `10001` | when started as root, drop to this user (1-65534) |
+| `CBUS_MCP_UID` / `CBUS_MCP_GID` | `10001` | only if the container is forced to run as root: drop to this user (1-65534) |
 
 ## The image
 
-- Multi-arch: `linux/amd64` and `linux/arm64`. Tags: `vX.Y.Z` (pin this), `X.Y`, `latest`.
-- Runs as a non-root user (10001 by default) and works as any UID with a read-only root
-  filesystem. Contains only the server: no C-Gate, no configuration, no secrets.
+- Multi-arch: `linux/amd64` and `linux/arm64`. Tags are exact releases, `vX.Y.Z`, and are immutable: pin one. There is no `latest`.
+- Alpine-based, with no pip or package tools left in it. Runs as a non-root user (10001) and
+  works as any UID with a read-only root filesystem. Contains only the server: no C-Gate,
+  no configuration, no secrets.
 - Needs C-Gate to accept the container's source IP (C-Gate's `access.txt`).
 
 ## Kubernetes
