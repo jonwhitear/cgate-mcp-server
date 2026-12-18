@@ -10,6 +10,7 @@ import sys
 import uvicorn
 from pydantic import ValidationError
 
+from . import privileges
 from .config import Settings
 from .logging_setup import configure_logging
 from .server import build_http_app, create_server
@@ -37,6 +38,11 @@ async def _run_stdio(settings: Settings) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        privileges.apply()
+    except privileges.PrivilegeError as exc:
+        print(f"cbus_mcp: {exc}", file=sys.stderr)
+        return 2
     try:
         settings = _settings(argv)
     except ValidationError as exc:

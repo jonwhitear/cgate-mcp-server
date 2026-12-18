@@ -75,11 +75,13 @@ docker run -d --read-only -p 8080:8080 -e CBUS_MCP_CGATE_HOST=<host> -e CBUS_MCP
 # stdio instead: docker run -i --rm -e CBUS_MCP_TRANSPORT=stdio -e CBUS_MCP_CGATE_HOST=<host> ... cbus-mcp
 ```
 
-The image holds only the server: no C-Gate binaries, config or secrets. It runs as UID 10001
-by default, works as any UID (`--user`, or Kubernetes `runAsUser`) with a read-only root
-filesystem, and when started as root drops to `CBUS_MCP_UID`/`CBUS_MCP_GID` (integers 1-65534;
-0 or a non-integer fails startup). Released images are `jonwhitear/cbus-mcp:vX.Y.Z`, `X.Y` and
-`latest` for linux/amd64 and linux/arm64; deploy a pinned `vX.Y.Z`.
+The image is Alpine-based and holds only the server: no C-Gate binaries, config, secrets, pip
+or package tools. It runs as UID 10001 by default and works as any UID (`--user`, or Kubernetes
+`runAsUser`) with a read-only root filesystem. If a runtime forces root (`--user 0`) the server
+drops privileges itself, to `CBUS_MCP_UID`/`CBUS_MCP_GID` (integers 1-65534, default 10001),
+before doing anything else, and never continues as root; 0 or a non-integer fails startup.
+Released images are exact, immutable tags `jonwhitear/cbus-mcp:vX.Y.Z` for linux/amd64 and
+linux/arm64. There is no `latest`: pin a release.
 
 ## Kubernetes (Helm)
 
