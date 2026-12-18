@@ -1,0 +1,15 @@
+cbus-mcp {{ .Chart.AppVersion }} installed in namespace {{ .Release.Namespace }}.
+
+Mode: {{ ternary "READ-ONLY (no write tools)" "WRITE tools enabled: they change real lights and configuration" .Values.readOnly }}
+
+MCP endpoint (cluster-internal): http://{{ include "cbus-mcp.name" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/mcp
+
+Claude Code:
+  claude mcp add --transport http cbus http://<service-address>:{{ .Values.service.port }}/mcp \
+    --header "Authorization: Bearer <token from Secret {{ .Values.auth.secretName }}>"
+
+C-Gate authorises clients by source IP (config/access.txt). Pod IPs are not stable, so check
+that C-Gate accepts this pod:
+  kubectl -n {{ .Release.Namespace }} get pod -l app={{ include "cbus-mcp.name" . }} -o wide
+  kubectl -n {{ .Release.Namespace }} port-forward deploy/{{ include "cbus-mcp.name" . }} 8080:8080
+  curl -s localhost:8080/readyz     # 200 and "networks": {"254": "open"} once C-Gate accepts it

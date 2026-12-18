@@ -1,0 +1,98 @@
+{{- $host := required "cgate.host is required" .Values.cgate.host -}}
+{{- $project := required "cgate.project is required" .Values.cgate.project -}}
+{{- $secret := required "auth.secretName is required (an existing Secret holding the bearer token)" .Values.auth.secretName -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cbus-mcp.name" . }}
+  labels:
+    {{- include "cbus-mcp.labels" . | nindent 4 }}
+spec:
+  # One replica and Recreate: C-Gate commands must not interleave across two connections.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "cbus-mcp.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "cbus-mcp.labels" . | nindent 8 }}
+    spec:
+      securityContext:
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsGroup }}
+        fsGroup: {{ .Values.runAsGroup }}
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: cbus-mcp
+          image: {{ include "cbus-mcp.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: CBUS_MCP_TRANSPORT
+              value: http
+            - name: CBUS_MCP_CGATE_HOST
+              value: {{ $host | quote }}
+            - name: CBUS_MCP_CGATE_PORT
+              value: {{ .Values.cgate.port | quote }}
+            - name: CBUS_MCP_CGATE_PROJECT
+              value: {{ $project | quote }}
+            - name: CBUS_MCP_CGATE_NETWORKS
+              value: {{ .Values.cgate.networks | quote }}
+            - name: CBUS_MCP_CGATE_TIMEOUT_S
+              value: {{ .Values.cgate.timeoutSeconds | quote }}
+            - name: CBUS_MCP_READ_ONLY
+              value: {{ .Values.readOnly | quote }}
+            - name: CBUS_MCP_AUTO_OPEN_NETWORK
+              value: {{ .Values.autoOpenNetwork | quote }}
+            {{- if .Values.allowedHosts }}
+            - name: CBUS_MCP_ALLOWED_HOSTS
+              value: {{ join "," .Values.allowedHosts | quote }}
+            {{- end }}
+            - name: CBUS_MCP_LOG_LEVEL
+              value: {{ .Values.logLevel | quote }}
+            - name: CBUS_MCP_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret }}
+                  key: {{ .Values.auth.secretKey }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
