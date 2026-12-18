@@ -97,6 +97,16 @@ async def test_list_groups_with_levels(mcp_pair: Pair, fake: FakeCGate) -> None:
     assert g1["level"] == 255 and g1["percent"] == 100
 
 
+async def test_list_groups_levels_tolerate_a_group_without_a_live_object(
+    mcp_pair: Pair, fake: FakeCGate
+) -> None:
+    fake.levels[1] = 128
+    fake.bad_groups.add(3)
+    groups = (await ok(mcp_pair, "list_groups", {"network": 254, "include_levels": True}))["result"]
+    assert next(g for g in groups if g["group"] == 3)["level"] is None
+    assert next(g for g in groups if g["group"] == 1)["level"] == 128
+
+
 async def test_get_group_level(mcp_pair: Pair, fake: FakeCGate) -> None:
     fake.levels[12] = 128
     data = await ok(mcp_pair, "get_group_level", {"network": 254, "group": 12})

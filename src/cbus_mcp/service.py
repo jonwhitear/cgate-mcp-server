@@ -9,6 +9,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .addressing import Addressing
+from .audit import audited
 from .cgate.client import CGateClient
 from .cgate.protocol import CGateError, CGateUnavailable
 from .config import Settings
@@ -55,7 +56,8 @@ class CGateService:
         state = await self.client.network_state(network)
         if (state is None or not state.is_open) and self.settings.auto_open_network:
             log.warning("network %s is not open: issuing NET OPEN (auto_open_network)", network)
-            await self.client.open_network(network)
+            async with audited("auto_open_network", {"network": network}):
+                await self.client.open_network(network)
             state = await self.client.network_state(network)
         if state is None or not state.is_open:
             detail = "not listed" if state is None else f"{state.state}/{state.interface_state}"

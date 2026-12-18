@@ -19,6 +19,7 @@ from .cgate.client import CGateClient
 from .config import Settings
 from .service import CGateService
 from .tools.read import register_read_tools
+from .tools.write import register_write_tools
 
 log = logging.getLogger("cbus_mcp.server")
 
@@ -53,6 +54,8 @@ def create_server(
         "cbus-mcp", instructions=build_instructions(settings.read_only), version=__version__
     )
     register_read_tools(mcp, service)
+    if not settings.read_only:
+        register_write_tools(mcp, service)
 
     @mcp.custom_route("/healthz", methods=["GET"])  # type: ignore[untyped-decorator]
     async def healthz(_: Request) -> Response:

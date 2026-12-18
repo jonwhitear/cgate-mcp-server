@@ -33,6 +33,10 @@ class FakeCGate:
         self.triggers: list[tuple[str, int]] = []
         self.saved = 0
         self.network_open = True
+        self.bad_groups: set[int] = set()  # groups whose level read answers 401
+        self.dbset_fails = False  # DBSET answers 446
+        self.dbset_mangles = False  # DBSET stores a different value than sent
+        self.save_fails = False  # PROJECT SAVE answers 466
         self.open_fails = False  # make NET OPEN fail with 472
         self.delay_s = 0.0  # delay before answering each command
         self.drop_next = False  # close the connection instead of answering the next command
@@ -117,6 +121,8 @@ class FakeCGate:
             self.network_open = True
             return ["200 OK."]
         if upper == "PROJECT SAVE":
+            if self.save_fails:
+                return ["466 Can not save the project."]
             self.saved += 1
             return ["200 OK."]
         if verb == "TREEXML":
@@ -149,6 +155,8 @@ class FakeCGate:
             group = self._group(words[1])
             if group is None:
                 return [f"401 Bad object or device ID: {words[1]} (Invalid group address)"]
+            if group in self.bad_groups:
+                return ["401 Bad object or device ID."]
             return [f"300 {words[1]}: level={self.levels.get(group, 0)}"]
         if len(words) == 3 and words[1] == "cgate" and words[2] == "networks":
             return fixture_lines("get_cgate_networks")
@@ -165,9 +173,9 @@ class FakeCGate:
 
     def _dbset(self, command: str) -> list[str]:
         m = re.match(r"^DBSET //HOME/254/56/(\d+)/TagName (.+)$", command, re.I)
-        if m is None:
+        if m is None or self.dbset_fails:
             return ["446 Unable to set: " + command]
-        self.tags[int(m.group(1))] = m.group(2)
+        self.tags[int(m.group(1))] = m.group(2) + ("!" if self.dbset_mangles else "")
         return ["200 OK."]
 
     def _lighting(self, verb: str, words: list[str]) -> list[str]:
