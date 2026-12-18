@@ -24,7 +24,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
-      - run: uv run pytest
+      - run: uv run pytest --cov=cbus_mcp.cgate --cov-fail-under=85
 
   # Added by later phases; each step is skipped until its files exist.
   chart-and-image:
