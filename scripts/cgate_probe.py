@@ -18,7 +18,7 @@ import asyncio
 import re
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 # Verbs that only read state. Anything else is refused (fail closed).
@@ -34,9 +34,28 @@ READ_EXACT_FORMS = frozenset({"LOGIN", "PROJECT LIST", "NET LIST"})
 # Commands whose HELP text the plan needs saved (HELP itself is read-only).
 DEFAULT_HELP_TOPICS = [
     "",  # bare HELP: full command list
-    "ON", "OFF", "RAMP", "TERMINATE_RAMP", "TERMINATERAMP", "GET", "SET",
-    "TREEXML", "DBGET", "DBSET", "DBGETXML", "PROJECT", "TRIGGER", "NOOP",
-    "LOGIN", "FILE", "ID", "NET", "LIGHTING", "DO", "ACCESS", "CONFIG",
+    "ON",
+    "OFF",
+    "RAMP",
+    "TERMINATE_RAMP",
+    "TERMINATERAMP",
+    "GET",
+    "SET",
+    "TREEXML",
+    "DBGET",
+    "DBSET",
+    "DBGETXML",
+    "PROJECT",
+    "TRIGGER",
+    "NOOP",
+    "LOGIN",
+    "FILE",
+    "ID",
+    "NET",
+    "LIGHTING",
+    "DO",
+    "ACCESS",
+    "CONFIG",
 ]
 
 HELP_TOPIC_RE = re.compile(r"^[A-Za-z_?]+( [A-Za-z_]+)?$")
@@ -89,7 +108,7 @@ class Probe:
         while time.monotonic() < deadline:
             try:
                 line = await asyncio.wait_for(self.reader.readline(), timeout=timeout)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 break
             if not line:
                 break
@@ -145,7 +164,7 @@ class Probe:
 
 
 async def main_async(args: argparse.Namespace) -> int:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     outdir = Path(args.captures_dir) / stamp
     outdir.mkdir(parents=True, exist_ok=True)
     probe = Probe(args.host, args.port, outdir, Path(args.help_dir))
@@ -207,7 +226,7 @@ def main() -> int:
     except RefusedCommand as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
-    except (OSError, asyncio.TimeoutError) as exc:
+    except (TimeoutError, OSError) as exc:
         print(f"connection error: {exc}", file=sys.stderr)
         return 1
 

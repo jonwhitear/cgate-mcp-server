@@ -2,7 +2,7 @@
 """Turn a raw ``captures/<stamp>/`` directory into committable test fixtures.
 
 Standard library only. Usage:
-    python -I scripts/sanitise_captures.py captures/<stamp> tests/fixtures
+    uv run python -I scripts/sanitise_captures.py captures/<stamp> tests/fixtures
 
 Structure and wire format are preserved byte-for-byte; only identifying values
 change: group/unit tag names, tag labels, serial numbers and OIDs. Always grep
@@ -47,9 +47,7 @@ def sanitise_text(text: str) -> str:
         text,
     )
     # Free-text labels in per-language tag blocks.
-    text = re.sub(
-        r"(<TagType>TEXT</TagType><TagValue>)[^<]*(</TagValue>)", r"\1Label\2", text
-    )
+    text = re.sub(r"(<TagType>TEXT</TagType><TagValue>)[^<]*(</TagValue>)", r"\1Label\2", text)
     # Single-value DBGET responses: 342 <path>/TagName=<value>
     text = re.sub(
         r"^(342 \d+/56/(\d+)/TagName=).*$",
@@ -57,7 +55,9 @@ def sanitise_text(text: str) -> str:
         text,
         flags=re.M,
     )
-    text = re.sub(r"<OID>([0-9a-f-]{36})</OID>", lambda m: f"<OID>{fake_oid(m.group(1))}</OID>", text)
+    text = re.sub(
+        r"<OID>([0-9a-f-]{36})</OID>", lambda m: f"<OID>{fake_oid(m.group(1))}</OID>", text
+    )
     text = re.sub(
         r"(<(?:SerialNumber|SerialNo)>)([\d.]+)(</)",
         lambda m: m.group(1) + fake_serial(m.group(2)) + m.group(3),

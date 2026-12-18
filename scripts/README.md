@@ -11,13 +11,13 @@ free-form command argument.
 
 ```
 # Save HELP for the commands the plan uses into docs/cgate-help/
-python -I scripts/cgate_probe.py --host <cgate-host> --project HOME --network 254 --help-all
+uv run python -I scripts/cgate_probe.py --host <cgate-host> --project HOME --network 254 --help-all
 
 # HELP for one topic
-python -I scripts/cgate_probe.py --host <cgate-host> --project HOME --network 254 --help-for "NET"
+uv run python -I scripts/cgate_probe.py --host <cgate-host> --project HOME --network 254 --help-for "NET"
 
 # Main capture; optional --group (app 56) and --unit to read
-python -I scripts/cgate_probe.py --host <cgate-host> --project HOME --network 254 --group 1 --unit 1
+uv run python -I scripts/cgate_probe.py --host <cgate-host> --project HOME --network 254 --group 1 --unit 1
 ```
 
 Raw output goes to `captures/<UTC stamp>/NN_<step>.txt`. `captures/` is gitignored because
@@ -29,7 +29,7 @@ Turns a raw capture directory into committable fixtures, replacing group and uni
 labels, serial numbers and OIDs while keeping the wire format:
 
 ```
-python -I scripts/sanitise_captures.py captures/<stamp> tests/fixtures
+uv run python -I scripts/sanitise_captures.py captures/<stamp> tests/fixtures
 ```
 
 Before committing fixtures, grep them for real names and check the distinct `TagName`
