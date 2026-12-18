@@ -33,6 +33,7 @@ class FakeCGate:
         self.triggers: list[tuple[str, int]] = []
         self.saved = 0
         self.network_open = True
+        self.open_fails = False  # make NET OPEN fail with 472
         self.delay_s = 0.0  # delay before answering each command
         self.drop_next = False  # close the connection instead of answering the next command
         self.connections = 0
@@ -40,15 +41,17 @@ class FakeCGate:
         self.max_in_flight = 0
         self.banner = fixture_lines("banner")[0]
         self._server: asyncio.Server | None = None
+        self._port = 0
         self._writers: list[asyncio.StreamWriter] = []
 
     @property
     def port(self) -> int:
-        assert self._server is not None
-        return int(self._server.sockets[0].getsockname()[1])
+        """The listening port; remembered after stop() so tests can restart on it."""
+        return self._port
 
     async def start(self, port: int = 0) -> None:
-        self._server = await asyncio.start_server(self._handle, "127.0.0.1", port)
+        self._server = await asyncio.start_server(self._handle, "127.0.0.1", port or self._port)
+        self._port = int(self._server.sockets[0].getsockname()[1])
 
     async def stop(self) -> None:
         await self.disconnect_all()
@@ -109,6 +112,8 @@ class FakeCGate:
                 return fixture_lines("net_list")
             return ["131 network=254 State=ok InterfaceState=stopped"]
         if upper.startswith("NET OPEN"):
+            if self.open_fails:
+                return ["472 Can not open network 254"]
             self.network_open = True
             return ["200 OK."]
         if upper == "PROJECT SAVE":

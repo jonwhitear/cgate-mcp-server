@@ -106,6 +106,19 @@ class CGateClient:
         if self._keepalive_s > 0 and self._keepalive_task is None:
             self._keepalive_task = asyncio.create_task(self._keepalive_loop())
 
+    async def start(self) -> None:
+        """Connect if possible and start the keepalive loop, even if C-Gate is down now.
+
+        A failed first connection is logged, not raised: the keepalive keeps retrying (with
+        backoff), so the client recovers by itself once C-Gate is reachable.
+        """
+        try:
+            await self.connect()
+        except CGateUnavailable as exc:
+            log.warning("initial C-Gate connection failed: %s", exc)
+        if self._keepalive_s > 0 and self._keepalive_task is None:
+            self._keepalive_task = asyncio.create_task(self._keepalive_loop())
+
     async def close(self) -> None:
         if self._keepalive_task is not None:
             self._keepalive_task.cancel()
