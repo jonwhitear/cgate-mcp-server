@@ -74,7 +74,7 @@ Taken from live HELP where it exists, otherwise **[guide]**.
 | Unit params | `GET //HOME/254/p/<unit> *` (all), `... ?` (names), `... ??` (names + descriptions) | `Name`, `ShortName`, `PartName`, `Groups`, `Version`, `State`, `Type`, ... |
 | Network structure | `TREEXML <net>` | units with Type, CatalogueNumber, Version, SerialNo, Address, PartName, Application, Groups. **No group names.** |
 | Group names, units, trigger actions | `DBGETXML //HOME/<net>` | `DBGETXML` needs an address argument **[guide]**; the address form `//HOME/254` works. Contains Application > Group (TagName, Address, optional TagsDLT) and Unit (TagName, UnitType, UnitName, SerialNumber, FirmwareVersion, `<PP Name=.. Value=..>` unit programming parameters). |
-| Single tag | `DBGET //HOME/254/56/<group>/TagName` -> `342 254/56/1/TagName=<name>` | |
+| Single tag | `DBGET //HOME/254/56/<group>/TagName` -> `342 254/56/1/TagName=<name>` | also works for units: `DBGET //HOME/254/p/<unit>/TagName` (verified live in Phase 3) |
 | Set tag | `DBSET <addr>/TagName <value>` | not yet exercised; `HELP DBSET` has no text; failure `446` |
 | Save | `PROJECT SAVE` | Admin **[guide]**; not yet exercised |
 | Trigger | `TRIGGER EVENT <trigger-group-addr> <action>` | action 0-255 or `N%`; Operate **[guide]**; `HELP TRIGGER` lists `EVENT`, `INDICATORKILL`, `LABEL`, `UNICODELABEL`. Not yet exercised. |
