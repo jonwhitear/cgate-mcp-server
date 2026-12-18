@@ -1,0 +1,2 @@
+# command: GET //HOME/254/56/999 level
+401 Bad object or device ID: //HOME/254/56/999 (Invalid group address)

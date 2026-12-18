@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Vendor documentation (copyrighted, local reference only)
+Clipsal_PDFs/
+W0000360.pdf
+
+# Raw C-Gate captures (real names, IPs, layout)
+captures/

@@ -1,0 +1,3 @@
+101-Help: syntax: TERMINATERAMP <object-id>
+101-Help: Sends a terminate ramp message to the object.
+101 Help: <object-id> must resolve to a CBus Group.

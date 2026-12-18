@@ -1,0 +1,2 @@
+# command: GET cgate version
+300 cgate: version=v3.8.0 (build 2348)

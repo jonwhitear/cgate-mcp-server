@@ -1,0 +1,2 @@
+# banner
+201 Service ready: Schneider Electric C-Gate Version: v3.8.0 (build 2348) #cmd-syntax=1.0

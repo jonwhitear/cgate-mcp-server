@@ -1,0 +1,9 @@
+101-Help: FILE commands:
+101-Help:  FILE ? Help for these commands
+101-Help:  FILE DELETE - Remove a file or directory from the server
+101-Help:  FILE DIR - Return a list of directory contents for the given directory
+101-Help:  FILE DOWNLOAD - Download a copy of a file as a base-64 encoded chunk of data
+101-Help:  FILE LS - Return a list of directory contents for the given directory
+101-Help:  FILE MKDIR - Return a list of directory contents for the given directory
+101-Help:  FILE SHA256 - Calculate an SHA256 hash of a project file on the server
+101 Help:  FILE UPLOAD - Upload  a file to the server as a base-64 encoded chunk of data 

@@ -1,0 +1,11 @@
+101-Help: CONFIG commands:
+101-Help:  CONFIG ? Help for these commands
+101-Help:  CONFIG GET - 
+101-Help:  CONFIG INFO - 
+101-Help:  CONFIG INI - 
+101-Help:  CONFIG LOAD - 
+101-Help:  CONFIG OBGET - 
+101-Help:  CONFIG OBRESET - 
+101-Help:  CONFIG OBSET - 
+101-Help:  CONFIG SAVE - 
+101 Help:  CONFIG SET - 

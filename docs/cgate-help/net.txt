@@ -1,0 +1,24 @@
+101-Help: NET commands:
+101-Help:  NET ? Help for these commands
+101-Help:  NET CHECKUNIT - Test a unit address to see whether an unravel is required
+101-Help:  NET CHECK_UNRAVEL - Test a network as to whether an unravel is required
+101-Help:  NET CLOCKS - Optimise the number of clocks enabled on a network
+101-Help:  NET CLOSE - Close a network in the current project, or all networks in all projects
+101-Help:  NET CREATE - Create a new network definition in the current project
+101-Help:  NET DELETE - Delete a network definition in the current project
+101-Help:  NET FLUSH - Flush the objects for the given network
+101-Help:  NET LEARN - Enable or disable learn command for given network and application
+101-Help:  NET LIST - Return a list of networks defined in the project
+101-Help:  NET LIST_ALL - Return a list of all networks defined in ALL projects
+101-Help:  NET LOAD - Load network definitions into the project
+101-Help:  NET OPEN - Open a network in the current project
+101-Help:  NET PINGU - Perform a quick single-MMI network ping returning a list of unit addresses
+101-Help:  NET PROJECT_IDENTIFY - Identify the project present on this interface
+101-Help:  NET RENAME - Change the network name of the given network
+101-Help:  NET SAVE - Save network definitions into the current project
+101-Help:  NET SET_PROJECT_IDENTIFY - Set the project identify string for this network
+101-Help:  NET STATE_INTERVAL - Set network status event interval
+101-Help:  NET SYNC - Synchronize a network
+101-Help:  NET SYNCNEW - Find and get details of new units on this network
+101-Help:  NET UNRAVEL - Unravel a network.
+101 Help:  NET UNRAVELUNIT - Unravel a unit address.

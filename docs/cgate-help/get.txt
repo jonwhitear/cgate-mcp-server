@@ -1,0 +1,8 @@
+101-Help: syntax: GET <object-id> <param-name>
+101-Help: or:     SHOW  <object-id> <param-name>
+101-Help: Show the parameter given in <param-name> for the object
+101-Help: given in <object-id>.
+101-Help: <object-id> is a network, group, unit, application, terminal or system entity
+101-Help: <param-name> is a named parameter or '*' to show all parameters, 
+101-Help: '?' to get a list of parameters, or '??' to get a list of parameters with
+101 Help: descriptions.

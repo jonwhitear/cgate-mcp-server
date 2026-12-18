@@ -1,0 +1,4 @@
+101-Help: syntax: ON <object-id> [FORCE]
+101-Help: Sends an on message to the object.
+101-Help: <object-id> must resolve to a CBus Group.
+101 Help: FORCE issues the message regardless of network state.

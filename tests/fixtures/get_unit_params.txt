@@ -1,0 +1,2 @@
+# command: GET //HOME/254/p/1 ?
+300 //HOME/254/p/1: Parameters=PatchVersion,FARQCurrentSupplied,ClassName,Application2,ProjectName,RemoteOnActive,SlotGroups,ClockGenActive,GeneratingClock,FARQChannelRating,Groups,BurdenActive,Name,SerialNumber,Applications,PartName,FARQChannelSpecificRatingFlag,CatalogNumber,EventLevel,PSyncTime,LearnActive,Serial,RemoteOffActive,LocalToggleActive,MainsPresent,Area,Application,Version2,NetVoltage,SummaryFlags,UnitBlock,ShortName,Address,LearnEnable,Version,ErrorFlags,State,Type

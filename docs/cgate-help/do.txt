@@ -1,0 +1,6 @@
+101-Help: syntax: DO <object-id> <param-name> [<args>]
+101-Help: Run the method given in <param-name> on the object
+101-Help: <object-id> with argument(s) <args>
+101-Help: <object-id> is a network, group, unit, or system entity
+101-Help: <param-name> is a named parameter.
+101 Help: <args> are one or more optional arguments (method dependent).

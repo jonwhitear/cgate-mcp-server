@@ -1,0 +1,10 @@
+101-Help: syntax: ID <unit-address> <identify-type>
+101-Help: Run the identify commands on the given C-Bus Unit
+101-Help: <unit-address> is a phyiscal C-Bus unit address
+101-Help: <identify-type> is one of:
+101-Help:    type        gives unit type string
+101-Help:    man         gives manufacturer name
+101-Help:    version     gives the unit version.
+101-Help:    summary     gives summary information for the unit.
+101-Help:    cdg_status          gives gateway status info for the cdg.
+101 Help:    cdg_line_status     gives line status info for the cdg.
