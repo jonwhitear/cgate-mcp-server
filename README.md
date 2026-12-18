@@ -80,8 +80,9 @@ or package tools. It runs as UID 10001 by default and works as any UID (`--user`
 `runAsUser`) with a read-only root filesystem. If a runtime forces root (`--user 0`) the server
 drops privileges itself, to `CBUS_MCP_UID`/`CBUS_MCP_GID` (integers 1-65534, default 10001),
 before doing anything else, and never continues as root; 0 or a non-integer fails startup.
-Released images are exact, immutable tags `jonwhitear/cbus-mcp:vX.Y.Z` for linux/amd64 and
-linux/arm64. There is no `latest`: pin a release.
+Released images are `jonwhitear/cbus-mcp:vX.Y.Z` (exact and immutable: pin this), `X.Y` (newest
+patch of that minor) and `latest`, for linux/amd64 and linux/arm64. In Docker Hub, set the
+immutable-tags pattern to `^v[0-9]+\.[0-9]+\.[0-9]+$` so only the exact tags are locked.
 
 ## Kubernetes (Helm)
 

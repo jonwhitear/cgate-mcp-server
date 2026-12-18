@@ -83,7 +83,8 @@ configured network is open.
 
 ## The image
 
-- Multi-arch: `linux/amd64` and `linux/arm64`. Tags are exact releases, `vX.Y.Z`, and are immutable: pin one. There is no `latest`.
+- Multi-arch: `linux/amd64` and `linux/arm64`. `vX.Y.Z` is an exact, immutable release: pin
+  this. `X.Y` follows the newest patch of that minor version, and `latest` the newest release.
 - Alpine-based, with no pip or package tools left in it. Runs as a non-root user (10001) and
   works as any UID with a read-only root filesystem. Contains only the server: no C-Gate,
   no configuration, no secrets.
