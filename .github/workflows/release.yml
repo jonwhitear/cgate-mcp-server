@@ -5,6 +5,8 @@ name: release
 on:
   push:
     tags: ["v*.*.*"]
+  # Re-publish only the Docker Hub description (no image build).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,6 +16,7 @@ env:
 
 jobs:
   image:
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,3 +53,18 @@ jobs:
           build-args: VERSION=${{ github.ref_name }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  # A separate job so a description failure can never affect the published image.
+  description:
+    needs: image
+    if: always() && (github.event_name == 'workflow_dispatch' || needs.image.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: peter-evans/dockerhub-description@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ env.IMAGE }}
+          short-description: "MCP server for Clipsal C-Bus home automation via a C-Gate server. Read-only by default."
+          readme-filepath: DOCKERHUB.md
