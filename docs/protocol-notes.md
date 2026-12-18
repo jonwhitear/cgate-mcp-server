@@ -20,7 +20,7 @@ Server Guide only and has not been seen on the wire.
 | Line length | `DBGETXML` returns the whole document as a few very long lines (170 KB on this install). Readers must not use a 64 KiB line limit. |
 | Current access level | bare `LOGIN` -> `210 Access level: Program` |
 | Current project | `PROJECT LIST` -> `123 project=HOME state=started` |
-| Source IP | Not visible from the client side. Workstation is not listed in `access.txt` but gets `Program` (devops notes; rule that matched is unconfirmed). |
+| Source IP | Not visible from the client side. Workstation is not listed in `access.txt` but gets `Program` (operator notes; rule that matched is unconfirmed). |
 
 Response code classes **[guide]**: 1xx info, 2xx success, 3xx object data, 4xx client
 error, 5xx server error, 6xx continuation (`600 ... Type CONFIRM`). Observed so far:
@@ -93,7 +93,7 @@ per-language labels.
 ## 4. Read-only session (resolves the §6.2a `NET OPEN` question)
 
 - **Observed, not guaranteed:** when probed, the project `HOME` was `started` and network
-  254 was `sync/running` (devops), so nothing was needed to read. That is only the current
+  254 was `sync/running` (operator report), so nothing was needed to read. That is only the current
   state. After a C-Gate restart, a CNI/USB-serial fault or an operator `NET CLOSE`, the
   network may be closed, and reads against it would then fail (likely 520 network
   unavailable or 408). So `NET OPEN` **can be needed** and the server must handle it.

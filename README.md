@@ -4,7 +4,7 @@ An [MCP](https://modelcontextprotocol.io) server that lets an AI agent read and 
 Clipsal C-Bus installation through an existing C-Gate server. It talks to C-Gate's TCP
 command port only; it never talks to the C-Bus network or the CNI/PCI directly.
 
-**Status:** under construction. The read tools work against a live C-Gate; write tools, the container image and the Helm chart are not built yet.
+**Status:** read and write tools verified against a live C-Gate; container image and Helm chart built (not yet published or deployed).
 
 ## Safety
 
@@ -65,6 +65,42 @@ claude mcp add --transport http cbus http://<addr>:8080/mcp --header "Authorizat
 
 C-Gate authorises clients by source IP (`access.txt`). Reading needs Monitor access;
 the later write tools need Operate, and `PROJECT SAVE` needs Admin.
+
+## Container image
+
+```
+docker build --build-arg VERSION=0.1.0 -t cbus-mcp .
+docker run -d --read-only -p 8080:8080 -e CBUS_MCP_CGATE_HOST=<host> -e CBUS_MCP_CGATE_PROJECT=HOME \
+  -e CBUS_MCP_CGATE_NETWORKS=254 -e CBUS_MCP_AUTH_TOKEN=<token> cbus-mcp
+# stdio instead: docker run -i --rm -e CBUS_MCP_TRANSPORT=stdio -e CBUS_MCP_CGATE_HOST=<host> ... cbus-mcp
+```
+
+The image holds only the server: no C-Gate binaries, config or secrets. It runs as UID 10001
+by default, works as any UID (`--user`, or Kubernetes `runAsUser`) with a read-only root
+filesystem, and when started as root drops to `CBUS_MCP_UID`/`CBUS_MCP_GID` (integers 1-65534;
+0 or a non-integer fails startup). Released images are `jonwhitear/cbus-mcp:vX.Y.Z`, `X.Y` and
+`latest` for linux/amd64 and linux/arm64; deploy a pinned `vX.Y.Z`.
+
+## Kubernetes (Helm)
+
+```
+kubectl -n <ns> create secret generic cbus-mcp --from-literal=token="$(openssl rand -hex 32)"
+helm upgrade --install cbus-mcp charts/cbus-mcp -n <ns> -f my-values.yaml
+```
+
+`my-values.yaml` must set `cgate.host`, `cgate.project` and `cgate.networks`, and should pin `image.tag` (see `charts/cbus-mcp/values.example.yaml`). Keep it
+out of this repo. The chart never creates the Secret. It deploys one replica with `Recreate`,
+a ClusterIP Service `cbus-mcp` on 8080 (selector label `app: cbus-mcp`), liveness on
+`/healthz` and readiness on `/readyz`. `readOnly` defaults to true. An optional NetworkPolicy
+(egress to C-Gate and DNS only) is off by default.
+
+C-Gate authorises by source IP. From inside a cluster that is normally the pod IP, which is not
+stable, so confirm that C-Gate accepts the pod (`/readyz` returns 200 with the network `open`)
+and ask the C-Gate owner to widen `access.txt` if it does not.
+
+Releases: push a tag `vX.Y.Z` that matches `appVersion` in `charts/cbus-mcp/Chart.yaml`.
+`release.yml` builds the multi-arch image and pushes it to Docker Hub using the repository
+secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
 
 ## Python version
 

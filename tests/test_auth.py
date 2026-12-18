@@ -147,3 +147,19 @@ async def test_dns_rebinding_protection_when_hosts_configured(fake: FakeCGate) -
         assert r.status_code in (400, 403, 421)
         ok = await post(url, {"Authorization": f"Bearer {TOKEN}", "Host": "cbus.lan"})
         assert ok.status_code == 200
+
+
+async def test_health_probes_work_with_host_allowlist_and_a_pod_ip_host(fake: FakeCGate) -> None:
+    """Kubelet probes use the pod IP as Host: a configured allowlist must not break them."""
+    async with serve(fake, allowed_hosts="cbus-mcp.home.svc.example:8080") as url:
+        async with httpx.AsyncClient() as c:
+            for path in ("/healthz", "/readyz"):
+                r = await c.get(f"{url}{path}", headers={"Host": "10.244.1.7:8080"})
+                assert r.status_code == 200, (path, r.status_code, r.text)
+        ok = await post(
+            url,
+            {"Authorization": f"Bearer {TOKEN}", "Host": "cbus-mcp.home.svc.example:8080"},
+        )
+        assert ok.status_code == 200
+        bad = await post(url, {"Authorization": f"Bearer {TOKEN}", "Host": "10.244.1.7:8080"})
+        assert bad.status_code in (400, 403, 421)

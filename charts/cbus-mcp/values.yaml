@@ -1,0 +1,71 @@
+image:
+  repository: jonwhitear/cbus-mcp
+  # Defaults to v<appVersion>. Pin an explicit release tag; never use latest.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+cgate:
+  host: ""      # required: hostname or IP of the C-Gate server
+  port: 20023   # plain command port
+  project: ""   # required: C-Gate project name
+  networks: ""  # required: comma list of C-Bus network numbers; tools reject any other
+  timeoutSeconds: 10
+
+# Writes are off unless you turn them on deliberately.
+readOnly: true
+# Let the server itself issue NET OPEN for a configured network it finds closed.
+autoOpenNetwork: false
+# Host headers accepted on /mcp. Empty disables DNS-rebinding protection (the bearer token is
+# still required). Health probes are never host-checked.
+allowedHosts: []
+logLevel: INFO
+
+auth:
+  # An existing Secret holding the bearer token. The chart never creates it:
+  #   kubectl -n <ns> create secret generic cbus-mcp --from-literal=token="$(openssl rand -hex 32)"
+  secretName: cbus-mcp
+  secretKey: token
+
+service:
+  type: ClusterIP
+  port: 8080
+  annotations: {}
+
+# Optional. Selects by namespace and pod labels, not CIDR: egress to C-Gate and DNS only.
+# Only for a C-Gate running inside the same cluster. Set cgate.namespace and cgate.podLabels
+# to match its pods, and dns.* to match your cluster DNS (kube-dns by default).
+networkPolicy:
+  enabled: false
+  cgate:
+    namespace: ""
+    podLabels: {}
+  dns:
+    namespace: kube-system
+    podLabels:
+      k8s-app: kube-dns
+  # Extra ingress peers (list of NetworkPolicyPeer). Empty leaves ingress unrestricted.
+  ingressFrom: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+# The UID/GID are set by the pod securityContext (the image does not need CBUS_MCP_UID here).
+runAsUser: 10001
+runAsGroup: 10001
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]

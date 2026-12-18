@@ -1,0 +1,31 @@
+# Example values for a deployment. Copy this into your deployment repo and fill it in;
+# do not commit real values here. Everything specific to your site belongs in that copy.
+image:
+  tag: v0.1.0            # pin a released tag; never latest
+
+cgate:
+  host: cgate.example.internal   # hostname or IP of your C-Gate server
+  project: HOME                  # C-Gate project name
+  networks: "254"                # C-Bus network number(s), comma separated
+
+readOnly: true                   # set false deliberately to enable the write tools
+
+auth:
+  secretName: cbus-mcp           # existing Secret; key below holds the bearer token
+  secretKey: token
+
+# allowedHosts:                  # optional Host allowlist for /mcp
+#   - cbus-mcp.example.internal
+#   - cbus-mcp.example.internal:8080
+
+# networkPolicy:                 # optional, for a C-Gate inside the same cluster
+#   enabled: true
+#   cgate:
+#     namespace: my-namespace
+#     podLabels: {app: cgate}
+#   dns:
+#     podLabels: {k8s-app: coredns}   # match your cluster DNS pods
+
+# nodeSelector: {}
+# tolerations: []
+# affinity: {}
