@@ -73,20 +73,40 @@ Observations, inferences and the recommendation are kept apart on purpose.
 
 ## 4. Toolkit traffic capture (pending)
 
-Tool: `scripts/cgate_proxy.py`, a logging TCP proxy (see `scripts/README.md`). It forwards every
-byte unchanged and logs each line with a timestamp and direction; `LOGIN` credentials are redacted.
-It was smoke-tested against the live C-Gate with read-only traffic.
+Tools: `scripts/cgate_proxy.py`, a logging TCP proxy, and `scripts/make_proxy_cert.py`, which
+makes a 7-day self-signed certificate for it. The proxy forwards every byte unchanged and logs
+each line with a timestamp and direction; `LOGIN` credentials are redacted. It was smoke-tested
+against the live C-Gate with read-only traffic over both plain and TLS.
 
-Procedure (owner present, a **non-critical** unit, nothing else talking to C-Gate):
+**Why TLS termination.** Toolkit talks to a remote C-Gate over TLS (ports 20123 to 20126, the
+plain ports plus 100). The real C-Gate presents Schneider's stock self-signed certificate
+(`CN=Kipper Client`, issued by `System Software`), which does not match its hostname, so Toolkit
+is either accepting any certificate or trusting that CA. The proxy therefore listens with TLS on
+those ports using its own temporary certificate, and talks plain to C-Gate on 20023 to 20026
+(this client's address already has `Program` access on the plain port).
+Unknown until tried: whether Toolkit accepts a different certificate, and whether C-Gate also
+expects a client certificate or a `LOGIN`. The proxy log records the handshake outcome.
+
+Procedure (owner present, a **non-critical** unit, nothing else writing to C-Gate):
 
 1. Restore point: capture the target unit with `get_unit` / the probe (`GET <unit> *` including
    `UnitBlock`) and `DBGETXML //HOME/254`. Keep both.
-2. Start the proxy on a host Toolkit can reach, allowing only Toolkit's IP.
-3. Point Toolkit at the proxy, not at C-Gate.
-4. In Toolkit, in this order, noting the time of each step: connect and open the project; read the
-   unit's configuration; make one trivial reversible change (for example, a part name or a
-   single unused group slot) and write it to the unit; read it back; revert it and write again.
-5. Stop the proxy and send me `captures/proxy-*.log`.
+2. Generate the certificate, naming every address Toolkit will use to reach the proxy:
+   `uv run python -I scripts/make_proxy_cert.py --san <proxy-ip>`.
+3. Start the proxy on the machine Toolkit can reach, allowing only Toolkit's address, mapping all
+   four TLS ports, for example
+   `uv run python -I scripts/cgate_proxy.py --upstream-host <cgate-host> --listen-host <proxy-ip>
+   --allow-client <toolkit-ip> --tls-cert captures/tls/proxy-cert.pem --tls-key
+   captures/tls/proxy-key.pem --map 20123:20023 --map 20124:20024 --map 20125:20025
+   --map 20126:20026`.
+4. In Toolkit, change the C-Gate server address to the proxy (note the original value). If Toolkit
+   rejects the certificate, import `proxy-cert.pem` into the client's trusted roots for the
+   duration of the capture and remove it afterwards.
+5. In Toolkit, in this order, noting the time of each step: connect and open the project; read the
+   unit's configuration; make one trivial reversible change (for example a part name, or one unused
+   group slot) and write it to the unit; read it back; revert it and write again.
+6. Stop the proxy, restore Toolkit's server address, delete `captures/tls/` and any imported
+   certificate, and keep `captures/proxy-*.log` (it holds real names; it is gitignored).
 
 What the capture should answer:
 

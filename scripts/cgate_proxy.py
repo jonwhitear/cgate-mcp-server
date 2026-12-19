@@ -8,6 +8,10 @@ It forwards every byte unchanged in both directions and logs complete lines with
 timestamp and direction. It is NOT read-only: whatever the client sends reaches C-Gate, which
 is the point. Use it only with the owner present and a non-critical unit.
 
+TLS: with --tls-cert/--tls-key the listening side speaks TLS (as C-Gate's 20123-20126 ports do)
+and the upstream side stays plain (20023-20026), so a TLS-only client such as Toolkit can be
+logged. Handshake failures (for example an untrusted certificate) are logged too.
+
 Safety: it binds to loopback unless you pass --listen-host, and then it refuses every client
 whose address is not listed with --allow-client. ``LOGIN <user> <password>`` lines are logged
 with the credentials redacted. Logs hold real names and layout: keep them in ``captures/``.
@@ -19,7 +23,9 @@ import argparse
 import asyncio
 import contextlib
 import itertools
+import logging
 import re
+import ssl
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -82,6 +88,7 @@ async def handle(
     upstream: tuple[str, int],
     allowed: set[str],
     log: Logger,
+    label: str = "",
 ) -> None:
     conn = next(_conn_ids)
     peer = client_w.get_extra_info("peername")[0]
@@ -95,7 +102,9 @@ async def handle(
         log.event(conn, "!!", f"cannot reach C-Gate {upstream[0]}:{upstream[1]}: {exc}")
         client_w.close()
         return
-    log.event(conn, "--", f"client {peer} connected; proxying to {upstream[0]}:{upstream[1]}")
+    log.event(
+        conn, "--", f"client {peer} connected{label}; proxying to {upstream[0]}:{upstream[1]}"
+    )
     await asyncio.gather(
         pipe(client_r, up_w, log, conn, ">>"),  # client -> C-Gate
         pipe(up_r, client_w, log, conn, "<<"),  # C-Gate -> client
@@ -103,15 +112,60 @@ async def handle(
     log.event(conn, "--", "connection closed")
 
 
+def tls_context(cert: str, key: str) -> ssl.SSLContext:
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(cert, key)
+    return ctx
+
+
 async def serve(
-    listen: tuple[str, int], upstream: tuple[str, int], allowed: set[str], out: TextIO
-) -> asyncio.Server:
+    listen_host: str,
+    maps: list[tuple[int, int]],
+    upstream_host: str,
+    allowed: set[str],
+    out: TextIO,
+    ssl_context: ssl.SSLContext | None = None,
+) -> list[asyncio.Server]:
+    """Listen on every (listen_port, upstream_port) pair. TLS applies to the listening side."""
     log = Logger(out)
+    servers: list[asyncio.Server] = []
+    for listen_port, upstream_port in maps:
 
-    async def on_connect(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
-        await handle(r, w, upstream=upstream, allowed=allowed, log=log)
+        async def on_connect(
+            r: asyncio.StreamReader,
+            w: asyncio.StreamWriter,
+            up: int = upstream_port,
+            lp: int = listen_port,
+        ) -> None:
+            await handle(
+                r,
+                w,
+                upstream=(upstream_host, up),
+                allowed=allowed,
+                log=log,
+                label=f" on :{lp}{' (TLS)' if ssl_context else ''}",
+            )
 
-    return await asyncio.start_server(on_connect, *listen)
+        tls_args: dict[str, object] = (
+            {"ssl": ssl_context, "ssl_handshake_timeout": 15} if ssl_context else {}
+        )
+        servers.append(await asyncio.start_server(on_connect, listen_host, listen_port, **tls_args))
+    return servers
+
+
+class HandshakeLogHandler(logging.Handler):
+    """Forward asyncio's TLS handshake failures into the proxy log."""
+
+    def __init__(self, log: Logger) -> None:
+        super().__init__(level=logging.WARNING)
+        self._log = log
+
+    def emit(self, record: logging.LogRecord) -> None:
+        msg = record.getMessage()
+        if "ssl" in msg.lower() or "handshake" in msg.lower() or record.exc_info:
+            detail = f" ({record.exc_info[1]})" if record.exc_info and record.exc_info[1] else ""
+            self._log.event(0, "!!", f"TLS/transport problem: {msg}{detail}"[:400])
 
 
 def parse_args() -> argparse.Namespace:
@@ -120,25 +174,44 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--upstream-port", type=int, default=20023)
     ap.add_argument("--listen-host", default="127.0.0.1")
     ap.add_argument("--listen-port", type=int, default=20023)
+    ap.add_argument(
+        "--map",
+        action="append",
+        default=[],
+        metavar="LISTEN:UPSTREAM",
+        help="extra or replacement port pair, e.g. 20123:20023 (repeatable; overrides "
+        "--listen-port/--upstream-port)",
+    )
+    ap.add_argument("--tls-cert", help="PEM certificate: the listening side then speaks TLS")
+    ap.add_argument("--tls-key", help="PEM private key for --tls-cert")
     ap.add_argument("--allow-client", action="append", default=[], metavar="IP")
     ap.add_argument("--out", help="log file (default captures/proxy-<UTC stamp>.log)")
     return ap.parse_args()
 
 
+def port_maps(args: argparse.Namespace) -> list[tuple[int, int]]:
+    if not args.map:
+        return [(args.listen_port, args.upstream_port)]
+    maps = []
+    for item in args.map:
+        listen, _, upstream = item.partition(":")
+        maps.append((int(listen), int(upstream)))
+    return maps
+
+
 async def main_async(args: argparse.Namespace, out: TextIO, out_path: Path) -> None:
-    server = await serve(
-        (args.listen_host, args.listen_port),
-        (args.upstream_host, args.upstream_port),
-        set(args.allow_client),
-        out,
+    ctx = tls_context(args.tls_cert, args.tls_key) if args.tls_cert else None
+    maps = port_maps(args)
+    logging.getLogger("asyncio").addHandler(HandshakeLogHandler(Logger(out)))
+    servers = await serve(
+        args.listen_host, maps, args.upstream_host, set(args.allow_client), out, ctx
     )
+    shown = ", ".join(f":{lp}->{args.upstream_host}:{up}" for lp, up in maps)
     print(
-        f"listening on {args.listen_host}:{args.listen_port} -> "
-        f"{args.upstream_host}:{args.upstream_port}; logging to {out_path}",
+        f"listening on {args.listen_host} {shown}{' (TLS)' if ctx else ''}; logging to {out_path}",
         flush=True,
     )
-    async with server:
-        await server.serve_forever()
+    await asyncio.gather(*(srv.serve_forever() for srv in servers))
 
 
 def main() -> None:
@@ -146,6 +219,8 @@ def main() -> None:
     loopback = args.listen_host in ("127.0.0.1", "::1", "localhost")
     if not loopback and not args.allow_client:
         sys.exit("refusing to listen on a non-loopback address without --allow-client IP")
+    if bool(args.tls_cert) != bool(args.tls_key):
+        sys.exit("--tls-cert and --tls-key must be given together")
     out_path = Path(args.out or f"captures/proxy-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.log")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8") as out, contextlib.suppress(KeyboardInterrupt):

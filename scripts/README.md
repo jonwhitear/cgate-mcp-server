@@ -55,6 +55,21 @@ uv run python -I scripts/cgate_proxy.py --upstream-host <cgate-host> \
   --listen-host 0.0.0.0 --listen-port 20023 --allow-client <toolkit-ip>
 ```
 
+For a TLS-only client (C-Bus Toolkit uses ports 20123 to 20126) give it a certificate and map
+the TLS ports to C-Gate's plain ones. The listening side speaks TLS; the upstream side stays plain:
+
+```
+uv run python -I scripts/make_proxy_cert.py --san <address the client will use>
+uv run python -I scripts/cgate_proxy.py --upstream-host <cgate-host> --listen-host <proxy-ip> \
+  --allow-client <client-ip> --tls-cert captures/tls/proxy-cert.pem \
+  --tls-key captures/tls/proxy-key.pem \
+  --map 20123:20023 --map 20124:20024 --map 20125:20025 --map 20126:20026
+```
+
+`make_proxy_cert.py` writes a 7-day self-signed certificate and key under `captures/tls/`
+(gitignored). The key stays on that machine. TLS handshake failures, such as a client rejecting
+the certificate, are written to the log.
+
 The log goes to `captures/proxy-<UTC stamp>.log` (gitignored): `HH:MM:SS.mmm #conn >> line` for
 client to C-Gate and `<<` for the reverse. `LOGIN <user> <password>` is logged as
 `LOGIN <credentials redacted>`, and very long lines are truncated in the log only.
