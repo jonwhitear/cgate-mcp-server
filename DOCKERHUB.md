@@ -44,7 +44,7 @@ docker run -d --read-only -p 8080:8080 \
   -e CBUS_MCP_CGATE_PROJECT=<project name> \
   -e CBUS_MCP_CGATE_NETWORKS=<network number> \
   -e CBUS_MCP_AUTH_TOKEN=<a long random token> \
-  jonwhitear/cbus-mcp:v0.1.1
+  jonwhitear/cbus-mcp:v0.1.2
 ```
 
 Then point an MCP client at it:
@@ -60,7 +60,7 @@ the trust boundary):
 ```
 docker run -i --rm -e CBUS_MCP_TRANSPORT=stdio \
   -e CBUS_MCP_CGATE_HOST=<c-gate host> -e CBUS_MCP_CGATE_PROJECT=<project> \
-  -e CBUS_MCP_CGATE_NETWORKS=<network> jonwhitear/cbus-mcp:v0.1.1
+  -e CBUS_MCP_CGATE_NETWORKS=<network> jonwhitear/cbus-mcp:v0.1.2
 ```
 
 `GET /healthz` is liveness. `GET /readyz` returns 200 only when C-Gate is reachable and every
