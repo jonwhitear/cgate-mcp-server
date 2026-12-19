@@ -2,7 +2,9 @@
 
 Status: **unit *programming* (writes) closed. Decision: keep unit parameters read-only;
 `set_unit_param` is not implemented.** Unit *configuration reading* continued afterwards (section
-6): `get_unit` now decodes button/scene wiring from the tag database, a read-only enhancement.
+6): `get_unit` now decodes button/scene wiring from the tag database, a read-only enhancement, and
+a differential test with the owner (section 6.1) confirmed the key-number-to-array-index mapping
+for one real unit, without any `PP`/TLS/certificate access.
 
 Sections 1 to 3 are documentation and read-only queries; section 1.3 is Toolkit's own session
 captured through the proxy; section 4 is the capture procedure and its outcome. The owner
@@ -230,13 +232,44 @@ switch's room or function —
 | `BED2SW` (bed 2 switch) | 2 | "Bed 2 Fan Speed" | yes |
 | `SENSFRON` (a PIR sensor, not a keypad) | 255 (none) | — | yes (sensors have no scene button) |
 
-Not resolved: which array **index** in `GroupAddress` corresponds to which physical button number
-on a multi-button unit (needed to say "button 2 fires group X", not just "this unit's buttons fire
-groups X, Y, Z in some order"). A differential test — change one named button's group assignment
-through Toolkit, re-read `get_unit` before and after, see which index moved — would settle this and
-needs no `PP`/TLS access at all, since it only reads what `get_unit` already exposes.
-
 This is a read-only enhancement to `get_unit` (`control_app_group`, `control_app_group_name`,
 `button_groups`, and the raw `programming_parameters` dict), not a reopening of section 5's
 decision: it uses the same `DBGETXML` command this server already sends on the plain port, adds no
 new write path, and needs no certificate.
+
+### 6.1 Key-number-to-array-index mapping, confirmed by a differential test (2026-12-19)
+
+The remaining open question was which array **index** in `GroupAddress`/`button_groups`
+corresponds to which physical or virtual button/key number (needed to say "key 3 fires group X",
+not just "this unit's keys fire groups X, Y, Z in some order"). Resolved with the owner present, on
+a real unit, using only the already-built read tooling — no `PP`/TLS/certificate access, and no
+Toolkit traffic capture:
+
+1. `get_unit(29)` ("Bed 2 Switch" / `BED2SW`, a `KEYB2` — 2 physical keys + 6 unused virtual keys)
+   read as the baseline: `button_groups = [32, 255, 255, 255, 255, 255, 255, 255, 249]`.
+2. In Toolkit, the owner assigned **virtual key 3** to group **43** ("BBQ Downlights"), with
+   Function left as "Unused" so nothing would actually fire.
+3. `get_unit(29)` read again: `button_groups = [32, 255, 43, 255, 255, 255, 255, 255, 249]` — only
+   **index 2** changed, from `255` to `43`. Nothing else in `programming_parameters` or the live
+   `parameters` changed except the cached PP `UnitAddress` field correcting a stale `0x8` to the
+   unit's real address `0x1d` (29) — the live `Address` parameter was 29 throughout, so this was a
+   stale-cache refresh triggered by Toolkit's write, not a re-address. Worth remembering generally:
+   tag-database PP values can lag the unit's real state until something (a write, a sync) refreshes
+   them.
+4. The owner reverted the assignment in Toolkit; `get_unit(29)` confirmed `button_groups` back to
+   the original baseline exactly.
+
+**Key N → array index N−1**, confirmed for this `KEYB2` unit (key 3 → index 2, as predicted). Full
+picture for `BED2SW`:
+
+| Key # | Index | Role |
+|---|---|---|
+| 1 (physical) | 0 | group 32, "Bed 2 Fan Light" |
+| 2 (physical) | 1 | unused — this key is the scene/fan-speed key, routed via `ControlAppGroupAddress` instead of a `GroupAddress` slot (consistent with the `SceneKeySelector` flag on index 1, section 6) |
+| 3–8 (virtual) | 2–7 | unused (index 2 briefly held the test assignment) |
+| — (not a key) | 8 | 249, "Indicator Brightness" (shared system slot, not a button) |
+
+Not yet tested: whether this `N → N−1` rule holds for other unit types/key counts (e.g. a `KEYE4`
+or `KEYB4` with a different total key count, or a unit where `Index` 8 isn't the Indicator slot).
+Treat it as confirmed for `KEYB2`-class units and a reasonable working assumption elsewhere, not a
+universal guarantee.

@@ -89,10 +89,10 @@ class UnitDetail(BaseModel):
     )
     button_groups: list[int] = Field(
         default_factory=list,
-        description="Lighting (app 56) group address per button/output slot, decoded from the "
-        "GroupAddress programming parameter, in slot order; 255 means that slot is unused. "
-        "Which array index is which physical button/terminal is not confirmed; see "
-        "docs/spike-unit-programming.md.",
+        description="Lighting (app 56) group address per key/button/output slot, decoded from "
+        "the GroupAddress programming parameter; 255 means that slot is unused. Index = key "
+        "number - 1 (key 1 is index 0), confirmed by a differential test on a KEYB2 unit; not "
+        "yet verified on other unit/key-count types. See docs/spike-unit-programming.md 6.1.",
     )
 
 
