@@ -1,8 +1,12 @@
 # Spike: how C-Gate programs C-Bus units (Phase 6)
 
-Status: **conclusion reached; owner decision pending.** Sections 1 to 3 are documentation and
-read-only queries; section 1.3 is Toolkit's own session captured through the proxy; section 4 is
-the capture procedure and its outcome.
+Status: **closed. Decision: keep unit parameters read-only; `set_unit_param` is not implemented.**
+Sections 1 to 3 are documentation and read-only queries; section 1.3 is Toolkit's own session
+captured through the proxy; section 4 is the capture procedure and its outcome. The owner
+confirmed the recommendation in section 5 on 2026-12-19: going further would mean extracting
+C-Bus Toolkit's client certificate and private key from its installation to authenticate as it to
+C-Gate's secure port, which was ruled out. No further unit-programming work is planned unless a
+separately issued client certificate becomes available (see section 5).
 Observations, inferences and the recommendation are kept apart on purpose.
 
 ## 1. Observations
@@ -177,7 +181,14 @@ What the capture should answer:
   record a unit's configuration. Group and unit **names** are changeable today with `set_tag`
   (tag database), which needs none of this.
 
-Possible continuation, only if the owner wants it (not recommended): capture the `PP` traffic by
-giving the proxy Toolkit's client certificate and private key for a TLS connection to C-Gate's
-secure port. That means taking a credential from the Toolkit installation, a TLS client leg in the
-proxy, and then reverse-engineering the write protocol on a spare unit.
+**Considered and declined (2026-12-19):** continuing the capture by extracting C-Bus Toolkit's own
+client certificate and private key from its installation, to present that credential through the
+proxy's upstream TLS leg and authenticate as Toolkit to C-Gate's secure port. The proxy's upstream
+TLS client leg (certificate pinning, optional client cert) was built and tested so this was
+technically possible, but taking a credential provisioned for one application and reusing it to
+impersonate that application to a production system was ruled out. The owner confirmed stopping
+here.
+
+The only remaining path, if ever revisited: a **separately issued** client certificate (not
+Toolkit's), obtained through Schneider/Clipsal's normal provisioning channel, used the same way.
+Absent that, this spike is closed with no `set_unit_param` tool.
