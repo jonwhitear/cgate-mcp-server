@@ -7,6 +7,7 @@ from mcp import Client
 from mcp.server.mcpserver import MCPServer
 
 from cbus_mcp.service import CGateService
+from cbus_mcp.tools.read import _pp_byte, _pp_byte_list, _pp_secondary_application, _scene_slots
 from tests.conftest import make_settings
 from tests.fake_cgate import FakeCGate
 
@@ -116,6 +117,107 @@ async def test_get_group_level(mcp_pair: Pair, fake: FakeCGate) -> None:
 async def test_get_unit(mcp_pair: Pair) -> None:
     data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": 1})
     assert data["parameters"]["Type"] == "DIMDN8" and data["parameters"]["Groups"] == "5,10,1,11,12"
+    # Unit 1 is a dimmer: no secondary (trigger) application, so no control-app group.
+    assert data["control_app_group"] is None and data["control_app_group_name"] is None
+    assert data["button_groups"] == [
+        255,
+        5,
+        10,
+        255,
+        1,
+        11,
+        12,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+    ]
+    assert data["programming_parameters"]["GroupAddress"] == (
+        "0xff 0x5 0xa 0xff 0x1 0xb 0xc 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff"
+    )
+
+
+async def test_get_unit_decodes_control_app_group_for_a_switch(mcp_pair: Pair) -> None:
+    """Unit 15 is a real keypad from the Phase 0/6 capture: secondary app 202 (trigger), with
+    ControlAppGroupAddress=7 and GroupAddress matching the values seen live against C-Gate
+    (docs/spike-unit-programming.md). Confirms get_unit decodes button/scene wiring correctly."""
+    data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": 15})
+    assert data["control_app_group"] == 7
+    assert data["control_app_group_name"] == "Group 7"  # sanitized fixture name for trigger grp 7
+    assert data["button_groups"] == [250, 1, 5, 254, 42, 255, 255, 251, 249]
+
+
+async def test_get_unit_no_control_app_group_assigned(mcp_pair: Pair) -> None:
+    """Unit 11 has a secondary application but ControlAppGroupAddress=0xff (unassigned)."""
+    data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": 11})
+    assert data["control_app_group"] is None and data["control_app_group_name"] is None
+
+
+async def test_get_unit_unknown_to_tag_database_has_empty_programming_data(
+    mcp_pair: Pair,
+) -> None:
+    """A unit address absent from the DBGETXML tree degrades gracefully, not an error."""
+    data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": 99})
+    assert data["programming_parameters"] == {}
+    assert data["control_app_group"] is None and data["button_groups"] == []
+
+
+async def test_get_unit_decodes_a_single_scene(mcp_pair: Pair) -> None:
+    """Unit 9 (MBR_LHS) has exactly one stored scene: 19 groups, all level 0 ("all off"),
+    matching what the owner described from Toolkit's own UI."""
+    data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": 9})
+    assert len(data["scenes"]) == 1
+    scene = data["scenes"][0]
+    assert scene["action"] == 1
+    assert len(scene["groups"]) == 19
+    assert all(g["level"] == 0 and g["percent"] == 0 for g in scene["groups"])
+    by_group = {g["group"]: g["name"] for g in scene["groups"]}
+    assert by_group[0] == "Group 0" and by_group[1] == "Group 1" and by_group[3] == "Group 3"
+    assert {g["group"] for g in scene["groups"]} == {
+        0,
+        1,
+        3,
+        5,
+        6,
+        7,
+        8,
+        10,
+        11,
+        12,
+        13,
+        19,
+        21,
+        26,
+        27,
+        28,
+        43,
+        45,
+        251,
+    }
+
+
+async def test_get_unit_decodes_multiple_scenes_in_slot_order(mcp_pair: Pair) -> None:
+    """Unit 23 (KITCH_SW) has 3 stored scenes, matching the exact group levels observed live
+    after firing trigger_action on this network's Kitchen Trigger Group with actions 1, 2, 3
+    (see docs/spike-unit-programming.md 6.2)."""
+    data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": 23})
+    scenes = {s["action"]: {g["group"]: g["level"] for g in s["groups"]} for s in data["scenes"]}
+    assert set(scenes) == {1, 2, 3}
+    assert scenes[1] == {18: 153, 40: 153, 22: 255}
+    assert scenes[2] == {18: 255, 40: 255, 22: 255}
+    assert scenes[3] == {18: 153, 40: 76, 22: 204}
+
+
+async def test_get_unit_no_scene_data_despite_pointers_present(mcp_pair: Pair) -> None:
+    """Unit 29 (BED2SW) lists 4 non-0xff SceneTablePointer entries but every slot is empty
+    (all 0xff): the pointer count is not a reliable signal, scenes must stay empty."""
+    data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": 29})
+    assert data["scenes"] == []
 
 
 async def test_list_triggers(mcp_pair: Pair) -> None:
@@ -209,3 +311,99 @@ async def test_open_state_is_cached_briefly(mcp_pair: Pair, fake: FakeCGate) -> 
     await ok(mcp_pair, "get_group_level", {"network": 254, "group": 1})
     await ok(mcp_pair, "get_group_level", {"network": 254, "group": 2})
     assert sum(r.endswith("NET LIST") for r in fake.received) == 1
+
+
+# -- pure decode helpers --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("0x7", 7), ("0xff", 255), (" 0x1  ", 1), (None, None), ("", None), ("garbage", None)],
+)
+def test_pp_byte(raw: str | None, expected: int | None) -> None:
+    assert _pp_byte(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("0xff 0x5 0xa", [255, 5, 10]),
+        ("0x0", [0]),
+        (None, []),
+        ("", []),
+        ("0x1 garbage 0x2", []),  # fail safe to empty, not a partially-decoded list
+    ],
+)
+def test_pp_byte_list(raw: str | None, expected: list[int]) -> None:
+    assert _pp_byte_list(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("0x38 0xca", 202),
+        ("0x38 0xff", None),  # 255 means unassigned
+        ("0x38", None),  # no second byte
+        (None, None),
+    ],
+)
+def test_pp_secondary_application(raw: str | None, expected: int | None) -> None:
+    assert _pp_secondary_application(raw) == expected
+
+
+def _hex(values: list[int]) -> str:
+    return " ".join(hex(v) for v in values)
+
+
+def test_scene_slots_single_slot() -> None:
+    pointer = _hex([0xA2, 0xFF, 0xFF, 0xFF])
+    table = _hex([0x0, 0x0, 0x1, 0x0] + [0xFF] * 16)
+    assert _scene_slots(pointer, table) == [(1, [(0, 0), (1, 0)])]
+
+
+def test_scene_slots_multiple_slots_in_order() -> None:
+    pointer = _hex([0xA2, 0xB6, 0xCA, 0xDE])
+    table = _hex(
+        [0x12, 0x99]
+        + [0xFF] * 18  # slot 0 (action 1): one entry
+        + [0xFF] * 20  # slot 1 (action 2): genuinely empty (0xff, 0xff throughout)
+        + [0x12, 0x99, 0x28, 0x4C]
+        + [0xFF] * 16  # slot 2 (action 3): two entries
+        + [0xFF] * 20  # slot 3 (action 4): empty
+    )
+    assert _scene_slots(pointer, table) == [
+        (1, [(0x12, 0x99)]),
+        (3, [(0x12, 0x99), (0x28, 0x4C)]),
+    ]
+
+
+def test_scene_slots_single_pointer_slot_spans_to_end_of_table() -> None:
+    """With only one valid pointer there is no 'next slot' boundary: the slot must be allowed
+    to run to the end of the table, not be clipped at a fixed 20 bytes (the real bug this test
+    guards against: MBR_LHS has 19 entries = 38 bytes in a single slot)."""
+    pointer = _hex([0xA2, 0xFF, 0xFF, 0xFF])
+    entries = [
+        (g, 0) for g in (0, 1, 3, 5, 6, 7, 8, 10, 11, 12, 13, 19, 21, 26, 27, 28, 43, 45, 251)
+    ]
+    flat = [b for pair in entries for b in pair]
+    table = _hex(flat + [0xFF] * (80 - len(flat)))
+    assert _scene_slots(pointer, table) == [(1, entries)]
+
+
+def test_scene_slots_all_empty_despite_valid_pointers() -> None:
+    pointer = _hex([0xA2, 0xB6, 0xCA, 0xDE])
+    table = _hex([0xFF] * 80)
+    assert _scene_slots(pointer, table) == []
+
+
+@pytest.mark.parametrize(
+    ("pointer", "table"),
+    [
+        (None, _hex([0x0, 0x0])),
+        (_hex([0xA2]), None),
+        ("", _hex([0x0, 0x0])),
+        (_hex([0xFF, 0xFF, 0xFF, 0xFF]), _hex([0x0, 0x0] + [0xFF] * 18)),  # no base slot
+    ],
+)
+def test_scene_slots_missing_or_unusable_input(pointer: str | None, table: str | None) -> None:
+    assert _scene_slots(pointer, table) == []

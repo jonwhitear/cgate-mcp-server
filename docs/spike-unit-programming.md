@@ -1,12 +1,20 @@
 # Spike: how C-Gate programs C-Bus units (Phase 6)
 
-Status: **closed. Decision: keep unit parameters read-only; `set_unit_param` is not implemented.**
+Status: **unit *programming* (writes) closed. Decision: keep unit parameters read-only;
+`set_unit_param` is not implemented.** Unit *configuration reading* continued afterwards (section
+6): `get_unit` now decodes button/scene wiring from the tag database, a read-only enhancement. A
+differential test with the owner (6.1) confirmed the key-number-to-array-index mapping on one real
+unit; owner-confirmed ground truth plus a decode independently cross-validated against earlier
+live network behaviour (6.2, 6.3) confirmed the local-scene (`SceneTable`) format and its
+action-number mapping. None of this needed `PP`/TLS/certificate access.
+
 Sections 1 to 3 are documentation and read-only queries; section 1.3 is Toolkit's own session
 captured through the proxy; section 4 is the capture procedure and its outcome. The owner
-confirmed the recommendation in section 5 on 2026-12-19: going further would mean extracting
-C-Bus Toolkit's client certificate and private key from its installation to authenticate as it to
-C-Gate's secure port, which was ruled out. No further unit-programming work is planned unless a
-separately issued client certificate becomes available (see section 5).
+confirmed the recommendation in section 5 on 2026-12-19: going further with *writes* would mean
+extracting C-Bus Toolkit's client certificate and private key from its installation to
+authenticate as it to C-Gate's secure port, which was ruled out. No unit-*programming* work is
+planned unless a separately issued client certificate becomes available (see section 5). Section 6
+is a read-only follow-on the same day, using data this server already reads.
 Observations, inferences and the recommendation are kept apart on purpose.
 
 ## 1. Observations
@@ -191,4 +199,147 @@ here.
 
 The only remaining path, if ever revisited: a **separately issued** client certificate (not
 Toolkit's), obtained through Schneider/Clipsal's normal provisioning channel, used the same way.
-Absent that, this spike is closed with no `set_unit_param` tool.
+Absent that, no `set_unit_param` tool is implemented, but see section 6 for a read-side follow-on.
+
+## 6. Postscript: configuration is legible via `DBGETXML`, without `PP` access (2026-12-19)
+
+The `PP` *command* (live write access) is gated, as section 5 concludes. But the **tag database**
+(`DBGETXML`, which this server already uses on the plain port for `list_groups`/`list_triggers`)
+carries the *same* per-unit configuration as a set of plainly named `<PP Name="..." Value="...">`
+elements — the same `schema-unitspec` that `apiver` reported (section 1.3). These are not
+documented either, but unlike the `UnitBlock` memory dump, most of their names are self-describing
+and several directly answer the original question ("how are scenes configured, which groups are
+connected to which input/button").
+
+Two fields confirmed by cross-referencing real units in this installation against independently
+known facts (the network's named trigger groups, and each switch's room/function):
+
+- **`ControlAppGroupAddress`** — the group address on the unit's secondary application (commonly
+  Trigger Control/202) that a control/scene button fires into. `0xff` means none assigned.
+- **`GroupAddress`** — one C-Bus lighting (app 56) group address per button/output slot, in slot
+  order; this is the same array as `SlotGroups`/the `UnitBlock` `:m:50:` block (confirmed earlier
+  in section 1.2), just under its real name.
+- **`Application`** (two bytes: primary, secondary) — the same data as the live `GET`
+  `Application`/`Application2` parameters, but self-contained within the one `DBGETXML` read, so
+  the secondary application can be resolved without a second command.
+
+Verification (read-only, no Toolkit change needed): three real keypads' `ControlAppGroupAddress`
+all resolved, via the network's own named trigger groups, to a scene whose name matches the
+switch's room or function —
+
+| Unit | `ControlAppGroupAddress` | Resolves to | Consistent with the unit's name? |
+|---|---|---|---|
+| `FRONT_SW` (front door switch) | 7 | "Front Door Trigger Group" | yes |
+| `KITCH_SW` (kitchen switch) | 1 | "Kitchen Trigger Group" | yes |
+| `BED2SW` (bed 2 switch) | 2 | "Bed 2 Fan Speed" | yes |
+| `SENSFRON` (a PIR sensor, not a keypad) | 255 (none) | — | yes (sensors have no scene button) |
+
+This is a read-only enhancement to `get_unit` (`control_app_group`, `control_app_group_name`,
+`button_groups`, and the raw `programming_parameters` dict), not a reopening of section 5's
+decision: it uses the same `DBGETXML` command this server already sends on the plain port, adds no
+new write path, and needs no certificate.
+
+### 6.1 Key-number-to-array-index mapping, confirmed by a differential test (2026-12-19)
+
+The remaining open question was which array **index** in `GroupAddress`/`button_groups`
+corresponds to which physical or virtual button/key number (needed to say "key 3 fires group X",
+not just "this unit's keys fire groups X, Y, Z in some order"). Resolved with the owner present, on
+a real unit, using only the already-built read tooling — no `PP`/TLS/certificate access, and no
+Toolkit traffic capture:
+
+1. `get_unit(29)` ("Bed 2 Switch" / `BED2SW`, a `KEYB2` — 2 physical keys + 6 unused virtual keys)
+   read as the baseline: `button_groups = [32, 255, 255, 255, 255, 255, 255, 255, 249]`.
+2. In Toolkit, the owner assigned **virtual key 3** to group **43** ("BBQ Downlights"), with
+   Function left as "Unused" so nothing would actually fire.
+3. `get_unit(29)` read again: `button_groups = [32, 255, 43, 255, 255, 255, 255, 255, 249]` — only
+   **index 2** changed, from `255` to `43`. Nothing else in `programming_parameters` or the live
+   `parameters` changed except the cached PP `UnitAddress` field correcting a stale `0x8` to the
+   unit's real address `0x1d` (29) — the live `Address` parameter was 29 throughout, so this was a
+   stale-cache refresh triggered by Toolkit's write, not a re-address. Worth remembering generally:
+   tag-database PP values can lag the unit's real state until something (a write, a sync) refreshes
+   them.
+4. The owner reverted the assignment in Toolkit; `get_unit(29)` confirmed `button_groups` back to
+   the original baseline exactly.
+
+**Key N → array index N−1**, confirmed for this `KEYB2` unit (key 3 → index 2, as predicted). Full
+picture for `BED2SW`:
+
+| Key # | Index | Role |
+|---|---|---|
+| 1 (physical) | 0 | group 32, "Bed 2 Fan Light" |
+| 2 (physical) | 1 | unused — this key is the scene/fan-speed key, routed via `ControlAppGroupAddress` instead of a `GroupAddress` slot (consistent with the `SceneKeySelector` flag on index 1, section 6) |
+| 3–8 (virtual) | 2–7 | unused (index 2 briefly held the test assignment) |
+| — (not a key) | 8 | 249, "Indicator Brightness" (shared system slot, not a button) |
+
+Not yet tested: whether this `N → N−1` rule holds for other unit types/key counts (e.g. a `KEYE4`
+or `KEYB4` with a different total key count, or a unit where `Index` 8 isn't the Indicator slot).
+Treat it as confirmed for `KEYB2`-class units and a reasonable working assumption elsewhere, not a
+universal guarantee.
+
+### 6.2 Local scenes: `SceneTable`/`SceneTablePointer` decoded (2026-12-19)
+
+`get_unit("Bed 2 Switch" neighbours like "MBR_LHS")` showed two PP fields flagged in section 1.2 as
+genuinely opaque: `SceneTable` (80 bytes) and `SceneTablePointer` (8 bytes). They turn out to be
+structured, and the decode is a complete, named match against the owner's real description of a
+real scene ("an all-off scene, 19 groups").
+
+**Owner-confirmed mechanism** (from Toolkit's own UI, not derived from bytes): on `MBR_LHS`, Key 1
+is set to the secondary (Trigger Control) application, group "Master Bed Trigger Group" (the same
+group this server already decodes as `control_app_group` = 5), Function "Trigger 1" (action 1,
+named "All lights off" in that group's own action table). **The unit's local scene recall is tied
+to that same group** — there is no separately configured "which group does the scene listen to"
+value in Toolkit's UI, it reuses `control_app_group`.
+
+**Byte-level decode of `SceneTable`**, confirmed empirically: a flat array of `(group, level)` byte
+pairs. A `0xff, 0xff` pair is padding/unused, not data (a real entry can still have level `0xff` if
+only its group byte is non-`0xff`; no case of a real group set to level 255 has been seen yet to
+confirm that specifically, but the padding rule itself is unambiguous in every sample below). On
+`MBR_LHS`: exactly **19 pairs, every level byte 0** — decoded via this server's own group names:
+
+```
+groups 0,1,3,5,6,7,8,10,11,12,13,19,21,26,27,28,43,45,251 -> level 0
+```
+
+Every one of those 19 group numbers resolves to a real, named lighting group across the house
+(Study Light, Front Entrance Light, Kitchen Downlights, Lounge Light, Porch Light, Stairwell Step
+Lights, BBQ Downlights, Deck Downlights, Deck Cupboard GPO, "Awake Mode", and others) — 19 named
+groups, all set to 0, matching the owner's description exactly.
+
+### 6.3 Multiple scenes per unit, and the action-number mapping (2026-12-19)
+
+`SceneTablePointer` holds up to 4 byte-offsets into `SceneTable`, for units that store more than
+one scene. First correction to an initial, wrong assumption: **the number of non-`0xff` pointer
+entries is not a reliable count of configured scenes.** Two units of the identical catalogue number
+(`5082NL`: "Bed 2 Switch" and "Bed 3 Switch") both show all 4 pointer slots as non-`0xff`
+(`162, 182, 202, 222`), yet both have **zero** real scene data (every byte in every slot is
+`0xff`). Two other units of that same catalogue number ("MBR_LHS", "MBR_RHS") show only the first
+pointer slot as non-`0xff`, and both *do* have real scene data. The pointer pattern reflects
+something about the unit model's fixed storage layout, not which slots are actually in use; only
+the bytes themselves say whether a slot holds a scene.
+
+Stronger confirmation, and the action-number mapping, came from a unit that already has **multiple
+real scenes**: "Kitchen Switch" (`KITCH_SW`), decoded from its `SceneTable` into 3 slots at offsets
+0, 20 and 40 (pointer values 162, 182, 202 — the same 20-byte spacing seen elsewhere). Its three
+decoded scenes, by group number and level:
+
+| Slot (array index) | Decoded entries (group: level) |
+|---|---|
+| 0 | `{18: 153, 40: 153, 22: 255}` |
+| 1 | `{18: 255, 40: 255, 22: 255}` |
+| 2 | `{18: 153, 40: 76, 22: 204}` |
+
+These exact numbers were **independently observed live, earlier in this engagement** (Phase 4's
+write-tool test, before any of this decoding work), by firing `trigger_action` on this network's
+"Kitchen Trigger Group" (a *different* group, app 202) with actions 1, 2 and 3 and reading back
+the resulting levels of groups 18, 22 and 40 ("Kitchen Bench/Pendants/Downlights Light Limit"):
+after action 1 the levels matched slot 0 exactly, after action 2 they matched slot 1, after action
+3 they matched slot 2. **Slot index + 1 = the action number that recalls it** — confirmed against
+real, previously-and-independently-captured network behaviour, not just a plausible byte pattern.
+
+This also settles section 6.2's mechanism for the general case: `get_unit`'s `scenes` field reports
+each scene's `action` number directly, decoded this way, rather than requiring the owner to state
+it from Toolkit each time. Action 0 was not exercised in the live test that confirmed this and may
+not use a stored slot at all (it is commonly a built-in "all off" on many trigger applications,
+not necessarily unit-specific stored data) — `get_unit` will report whatever `action` number a
+slot's position implies, including 1 for the first slot, but action 0 specifically remains
+untested.

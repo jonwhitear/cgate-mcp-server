@@ -65,10 +65,63 @@ class GroupLevel(BaseModel):
     percent: int
 
 
+class SceneGroupLevel(BaseModel):
+    group: int
+    level: int = Field(description="Target level 0-255 when this scene is recalled")
+    percent: int
+    name: str | None = Field(
+        default=None, description="Tag-database name of this group, if it has one"
+    )
+
+
+class Scene(BaseModel):
+    action: int = Field(
+        description="Action number on control_app_group that recalls this scene. Confirmed by "
+        "decoding slot position (action = slot index + 1) and cross-checked against live group "
+        "levels observed after firing trigger_action with that exact action number. Action 0 "
+        "was not exercised in that check and may not use a stored slot at all."
+    )
+    groups: list[SceneGroupLevel]
+
+
 class UnitDetail(BaseModel):
     network: int
     unit: int
     parameters: dict[str, str]
+    programming_parameters: dict[str, str] = Field(
+        default_factory=dict,
+        description="Raw <PP> name=value pairs from the tag database (DBGETXML), as C-Gate "
+        "returns them (hex strings, space-separated for arrays). Undocumented and unit-type "
+        "specific; empty if the unit has none. control_app_group and button_groups below "
+        "decode the two fields of this block known to matter for scene/button wiring.",
+    )
+    control_app_group: int | None = Field(
+        default=None,
+        description="Group address on the unit's secondary application (commonly Trigger "
+        "Control/202) that a control/scene button on this unit fires into, decoded from the "
+        "ControlAppGroupAddress programming parameter. Null if none is assigned.",
+    )
+    control_app_group_name: str | None = Field(
+        default=None,
+        description="Tag-database name of control_app_group on the unit's secondary "
+        "application, if there is one.",
+    )
+    button_groups: list[int] = Field(
+        default_factory=list,
+        description="Lighting (app 56) group address per key/button/output slot, decoded from "
+        "the GroupAddress programming parameter; 255 means that slot is unused. Index = key "
+        "number - 1 (key 1 is index 0), confirmed by a differential test on a KEYB2 unit; not "
+        "yet verified on other unit/key-count types. See docs/spike-unit-programming.md 6.1.",
+    )
+    scenes: list[Scene] = Field(
+        default_factory=list,
+        description="The unit's locally stored scenes (up to 4 on units seen so far), decoded "
+        "from the SceneTable/SceneTablePointer programming parameters. Each scene is recalled by "
+        "an action number on control_app_group (see Scene.action). Only slots with real "
+        "(non-padding) data are included: the number of listed pointer slots is not itself a "
+        "reliable count, two units with the same pointer pattern can have different numbers of "
+        "configured scenes. See docs/spike-unit-programming.md 6.2.",
+    )
 
 
 class TriggerAction(BaseModel):
@@ -101,6 +154,68 @@ def _unit_summary(u: UnitInfo) -> UnitSummary:
 
 def _percent(level: int) -> int:
     return round(level * 100 / 255)
+
+
+def _pp_byte(raw: str | None) -> int | None:
+    """First hex byte of a PP value, e.g. ``"0x7"`` -> 7. None if missing or malformed."""
+    if not raw:
+        return None
+    try:
+        return int(raw.split()[0], 16)
+    except ValueError, IndexError:
+        return None
+
+
+def _pp_byte_list(raw: str | None) -> list[int]:
+    """All hex bytes of a PP array value. [] if missing, empty, or any token is malformed."""
+    if not raw:
+        return []
+    try:
+        return [int(tok, 16) for tok in raw.split()]
+    except ValueError:
+        return []
+
+
+def _pp_secondary_application(raw: str | None) -> int | None:
+    """Second byte of the PP ``Application`` field (primary, secondary). None if unassigned."""
+    bytes_ = _pp_byte_list(raw)
+    app = bytes_[1] if len(bytes_) >= 2 else None
+    return None if app == _UNUSED_GROUP else app
+
+
+def _scene_slots(
+    pointer_raw: str | None, table_raw: str | None
+) -> list[tuple[int, list[tuple[int, int]]]]:
+    """[(action_number, [(group, level), ...]), ...] for slots that actually hold data.
+
+    SceneTablePointer lists byte offsets of up to 4 slots in SceneTable; the number of non-0xff
+    pointer entries is NOT a reliable count of configured scenes (seen on real units of the same
+    model: identical pointer patterns, different amounts of real data) - only a slot whose bytes
+    are not all 0xff is counted as a scene. action = slot index + 1 (slot 0 = action 1), confirmed
+    by decoding against live-observed group levels after firing that action; action 0 untested.
+
+    A slot's size is not fixed: it runs from its own offset to the next valid pointer's offset
+    (20 bytes was only ever observed because 4 pointers were evenly spaced; a unit with just one
+    valid pointer has no such boundary and its slot can run to the end of the table).
+    """
+    pointers = _pp_byte_list(pointer_raw)
+    table = _pp_byte_list(table_raw)
+    if not pointers or not table or pointers[0] == _UNUSED_GROUP:
+        return []
+    valid = [(slot, p) for slot, p in enumerate(pointers) if p != _UNUSED_GROUP]
+    base = valid[0][1]
+    out: list[tuple[int, list[tuple[int, int]]]] = []
+    for i, (slot, pointer) in enumerate(valid):
+        start = pointer - base
+        end = (valid[i + 1][1] - base) if i + 1 < len(valid) else len(table)
+        chunk = table[start:end]
+        pairs = list(zip(chunk[0::2], chunk[1::2], strict=False))
+        entries = [
+            (g, lvl) for g, lvl in pairs if not (g == _UNUSED_GROUP and lvl == _UNUSED_GROUP)
+        ]
+        if entries:
+            out.append((slot + 1, entries))
+    return out
 
 
 def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
@@ -192,11 +307,60 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
     async def get_unit(network: Network, unit: Unit) -> UnitDetail:
         """Read every parameter C-Gate holds for a unit (name, type, firmware, groups, state).
 
+        Also decodes button/scene wiring from the tag database's programming parameters, where
+        present: control_app_group (which trigger/scene a control button fires), button_groups
+        (lighting group per button/output slot), and scenes (groups and levels this unit's local
+        scene sets when recalled). See docs/spike-unit-programming.md for how these were worked
+        out and their limits.
+
         Keep this output before changing a unit's configuration: it is the restore point.
         """
         address = addr.unit(network, unit)
         await service.ensure_open(network)
-        return UnitDetail(network=network, unit=unit, parameters=await client.get(address, "*"))
+        parameters = await client.get(address, "*")
+
+        db = await client.tag_database(network)
+        unit_tag = next((u for u in db.units if u.address == unit), None)
+        pp = unit_tag.parameters if unit_tag else {}
+
+        control_app_group = _pp_byte(pp.get("ControlAppGroupAddress"))
+        if control_app_group == _UNUSED_GROUP:
+            control_app_group = None
+        control_app_group_name = None
+        if control_app_group is not None:
+            secondary_app = _pp_secondary_application(pp.get("Application"))
+            application = db.application(secondary_app) if secondary_app is not None else None
+            if application is not None:
+                group = next(
+                    (g for g in application.groups if g.address == control_app_group), None
+                )
+                control_app_group_name = group.name if group else None
+
+        lighting_app = db.application(LIGHTING_APP)
+        lighting_names = {g.address: g.name for g in lighting_app.groups} if lighting_app else {}
+        scenes = [
+            Scene(
+                action=action,
+                groups=[
+                    SceneGroupLevel(
+                        group=g, level=lvl, percent=_percent(lvl), name=lighting_names.get(g)
+                    )
+                    for g, lvl in entries
+                ],
+            )
+            for action, entries in _scene_slots(pp.get("SceneTablePointer"), pp.get("SceneTable"))
+        ]
+
+        return UnitDetail(
+            network=network,
+            unit=unit,
+            parameters=parameters,
+            programming_parameters=pp,
+            control_app_group=control_app_group,
+            control_app_group_name=control_app_group_name,
+            button_groups=_pp_byte_list(pp.get("GroupAddress")),
+            scenes=scenes,
+        )
 
     @mcp.tool(annotations=READ_ANNOTATIONS)
     @guarded
