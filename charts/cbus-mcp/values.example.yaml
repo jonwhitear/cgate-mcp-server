@@ -1,7 +1,7 @@
 # Example values for a deployment. Copy this into your deployment repo and fill it in;
 # do not commit real values here. Everything specific to your site belongs in that copy.
 image:
-  tag: v0.1.1            # pin a released tag; never latest
+  tag: v0.1.2            # pin a released tag; never latest
 
 cgate:
   host: cgate.example.internal   # hostname or IP of your C-Gate server
