@@ -70,6 +70,21 @@ uv run python -I scripts/cgate_proxy.py --upstream-host <cgate-host> --listen-ho
 (gitignored). The key stays on that machine. TLS handshake failures, such as a client rejecting
 the certificate, are written to the log.
 
+C-Gate allows some commands (the undocumented `PP` programming family) only on its
+certificate-authenticated secure ports. To reach those, the proxy can speak TLS to C-Gate as well
+and present a client certificate. It then refuses to start without `--upstream-pin-sha256`, so a
+client key can only ever be used against the intended server:
+
+```
+uv run python -I scripts/cgate_proxy.py --upstream-host <cgate-host> --listen-host 127.0.0.1 \
+  --tls-cert captures/tls/proxy-cert.pem --tls-key captures/tls/proxy-key.pem \
+  --upstream-tls --upstream-cert captures/tls/client.pem --upstream-key captures/tls/client-key.pem \
+  --upstream-pin-sha256 <C-Gate cert SHA-256> \
+  --map 20123:20123 --map 20124:20124 --map 20125:20125 --map 20126:20126
+```
+
+Client credentials never leave `captures/tls/` (gitignored). Delete them when the capture is done.
+
 The log goes to `captures/proxy-<UTC stamp>.log` (gitignored): `HH:MM:SS.mmm #conn >> line` for
 client to C-Gate and `<<` for the reverse. `LOGIN <user> <password>` is logged as
 `LOGIN <credentials redacted>`, and very long lines are truncated in the log only.

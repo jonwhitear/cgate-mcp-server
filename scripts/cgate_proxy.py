@@ -8,6 +8,12 @@ It forwards every byte unchanged in both directions and logs complete lines with
 timestamp and direction. It is NOT read-only: whatever the client sends reaches C-Gate, which
 is the point. Use it only with the owner present and a non-critical unit.
 
+Upstream TLS: with --upstream-tls the proxy also speaks TLS to C-Gate (ports 20123-20126),
+optionally presenting a client certificate (--upstream-cert/--upstream-key), because C-Gate only
+allows some commands (the PP programming family) on its certificate-authenticated secure
+ports. --upstream-pin-sha256 refuses any server whose certificate fingerprint differs, so the
+client key can only ever be used against the intended C-Gate.
+
 TLS: with --tls-cert/--tls-key the listening side speaks TLS (as C-Gate's 20123-20126 ports do)
 and the upstream side stays plain (20023-20026), so a TLS-only client such as Toolkit can be
 logged. Handshake failures (for example an untrusted certificate) are logged too.
@@ -22,6 +28,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import hashlib
 import itertools
 import logging
 import re
@@ -89,6 +96,8 @@ async def handle(
     allowed: set[str],
     log: Logger,
     label: str = "",
+    upstream_ssl: ssl.SSLContext | None = None,
+    upstream_pin: str | None = None,
 ) -> None:
     conn = next(_conn_ids)
     peer = client_w.get_extra_info("peername")[0]
@@ -97,11 +106,25 @@ async def handle(
         client_w.close()
         return
     try:
-        up_r, up_w = await asyncio.open_connection(*upstream, limit=64 * 1024 * 1024)
-    except OSError as exc:
+        tls_args: dict[str, object] = (
+            {"ssl": upstream_ssl, "server_hostname": upstream[0], "ssl_handshake_timeout": 15}
+            if upstream_ssl
+            else {}
+        )
+        up_r, up_w = await asyncio.open_connection(*upstream, limit=64 * 1024 * 1024, **tls_args)
+    except (OSError, ssl.SSLError) as exc:
         log.event(conn, "!!", f"cannot reach C-Gate {upstream[0]}:{upstream[1]}: {exc}")
         client_w.close()
         return
+    if upstream_ssl:
+        sslobj = up_w.get_extra_info("ssl_object")
+        fingerprint = hashlib.sha256(sslobj.getpeercert(binary_form=True)).hexdigest()
+        log.event(conn, "--", f"upstream TLS {sslobj.version()} server cert sha256 {fingerprint}")
+        if upstream_pin and fingerprint != upstream_pin:
+            log.event(conn, "!!", "upstream certificate does not match the pin: refusing")
+            up_w.close()
+            client_w.close()
+            return
     log.event(
         conn, "--", f"client {peer} connected{label}; proxying to {upstream[0]}:{upstream[1]}"
     )
@@ -119,6 +142,18 @@ def tls_context(cert: str, key: str) -> ssl.SSLContext:
     return ctx
 
 
+def upstream_context(cert: str | None, key: str | None) -> ssl.SSLContext:
+    """TLS client context for the C-Gate side. The server is checked by pin, not by CA."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = (
+        ssl.CERT_NONE
+    )  # C-Gate's certificate is self-signed; see --upstream-pin-sha256
+    if cert:
+        ctx.load_cert_chain(cert, key)
+    return ctx
+
+
 async def serve(
     listen_host: str,
     maps: list[tuple[int, int]],
@@ -126,6 +161,8 @@ async def serve(
     allowed: set[str],
     out: TextIO,
     ssl_context: ssl.SSLContext | None = None,
+    upstream_ssl: ssl.SSLContext | None = None,
+    upstream_pin: str | None = None,
 ) -> list[asyncio.Server]:
     """Listen on every (listen_port, upstream_port) pair. TLS applies to the listening side."""
     log = Logger(out)
@@ -145,6 +182,8 @@ async def serve(
                 allowed=allowed,
                 log=log,
                 label=f" on :{lp}{' (TLS)' if ssl_context else ''}",
+                upstream_ssl=upstream_ssl,
+                upstream_pin=upstream_pin,
             )
 
         tls_args: dict[str, object] = (
@@ -182,6 +221,14 @@ def parse_args() -> argparse.Namespace:
         help="extra or replacement port pair, e.g. 20123:20023 (repeatable; overrides "
         "--listen-port/--upstream-port)",
     )
+    ap.add_argument("--upstream-tls", action="store_true", help="speak TLS to C-Gate too")
+    ap.add_argument("--upstream-cert", help="PEM client certificate to present to C-Gate")
+    ap.add_argument("--upstream-key", help="PEM private key for --upstream-cert")
+    ap.add_argument(
+        "--upstream-pin-sha256",
+        metavar="HEX",
+        help="refuse C-Gate unless its certificate has this SHA-256 fingerprint (colons ok)",
+    )
     ap.add_argument("--tls-cert", help="PEM certificate: the listening side then speaks TLS")
     ap.add_argument("--tls-key", help="PEM private key for --tls-cert")
     ap.add_argument("--allow-client", action="append", default=[], metavar="IP")
@@ -201,10 +248,12 @@ def port_maps(args: argparse.Namespace) -> list[tuple[int, int]]:
 
 async def main_async(args: argparse.Namespace, out: TextIO, out_path: Path) -> None:
     ctx = tls_context(args.tls_cert, args.tls_key) if args.tls_cert else None
+    up_ctx = upstream_context(args.upstream_cert, args.upstream_key) if args.upstream_tls else None
+    pin = args.upstream_pin_sha256.replace(":", "").lower() if args.upstream_pin_sha256 else None
     maps = port_maps(args)
     logging.getLogger("asyncio").addHandler(HandshakeLogHandler(Logger(out)))
     servers = await serve(
-        args.listen_host, maps, args.upstream_host, set(args.allow_client), out, ctx
+        args.listen_host, maps, args.upstream_host, set(args.allow_client), out, ctx, up_ctx, pin
     )
     shown = ", ".join(f":{lp}->{args.upstream_host}:{up}" for lp, up in maps)
     print(
@@ -221,6 +270,12 @@ def main() -> None:
         sys.exit("refusing to listen on a non-loopback address without --allow-client IP")
     if bool(args.tls_cert) != bool(args.tls_key):
         sys.exit("--tls-cert and --tls-key must be given together")
+    if bool(args.upstream_cert) != bool(args.upstream_key):
+        sys.exit("--upstream-cert and --upstream-key must be given together")
+    if (args.upstream_cert or args.upstream_pin_sha256) and not args.upstream_tls:
+        sys.exit("--upstream-cert/--upstream-pin-sha256 need --upstream-tls")
+    if args.upstream_tls and not args.upstream_pin_sha256:
+        sys.exit("--upstream-tls requires --upstream-pin-sha256: pin the real C-Gate certificate")
     out_path = Path(args.out or f"captures/proxy-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.log")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8") as out, contextlib.suppress(KeyboardInterrupt):

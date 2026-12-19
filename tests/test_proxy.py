@@ -211,3 +211,122 @@ def test_port_map_parsing() -> None:
     assert proxy.port_maps(ns) == [(20123, 20023), (20124, 20024)]
     ns = argparse.Namespace(map=[], listen_port=5, upstream_port=6)
     assert proxy.port_maps(ns) == [(5, 6)]
+
+
+# -- upstream TLS with a client certificate, and pinning -----------------------------------
+
+
+def make_cert(tmp_path: Path, name: str) -> tuple[str, str]:
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("openssl not available")
+    cert, key = tmp_path / f"{name}.pem", tmp_path / f"{name}-key.pem"
+    subprocess.run(  # noqa: S603
+        [
+            openssl,
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            f"/CN={name}",
+            "-keyout",
+            str(key),
+            "-out",
+            str(cert),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return str(cert), str(key)
+
+
+def fingerprint(cert_path: str) -> str:
+    import hashlib
+
+    der = ssl.PEM_cert_to_DER_cert(Path(cert_path).read_text())
+    return hashlib.sha256(der).hexdigest()
+
+
+@pytest.fixture
+async def mtls_cgate(tmp_path: Path) -> tuple[FakeCGate, str, tuple[str, str]]:
+    """A fake C-Gate secure port that demands a client certificate."""
+    server_cert, server_key = make_cert(tmp_path, "cgate-server")
+    client_cert, client_key = make_cert(tmp_path, "toolkit-client")
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(server_cert, server_key)
+    ctx.verify_mode = ssl.CERT_REQUIRED
+    ctx.load_verify_locations(client_cert)
+    fake = FakeCGate()
+    await fake.start(ssl=ctx)
+    yield fake, fingerprint(server_cert), (client_cert, client_key)
+    await fake.stop()
+
+
+async def start_mtls(
+    fake: FakeCGate, pin: str, client: tuple[str, str] | None
+) -> tuple[Running, io.StringIO, int]:
+    out = io.StringIO()
+    up = proxy.upstream_context(*(client or (None, None)))
+    servers = await proxy.serve(
+        "127.0.0.1", [(0, fake.port)], "127.0.0.1", set(), out, None, up, pin
+    )
+    return Running(servers), out, int(servers[0].sockets[0].getsockname()[1])
+
+
+async def test_upstream_tls_presents_the_client_certificate(
+    mtls_cgate: tuple[FakeCGate, str, tuple[str, str]],
+) -> None:
+    fake, pin, client = mtls_cgate
+    server, out, port = await start_mtls(fake, pin, client)
+    async with server:
+        got = await exchange(port, "NOOP")
+    assert got[1] == "200 OK." and fake.received == ["NOOP"]
+    assert "upstream TLS" in out.getvalue() and pin in out.getvalue()
+
+
+async def test_without_a_client_certificate_c_gate_refuses_and_nothing_is_forwarded(
+    mtls_cgate: tuple[FakeCGate, str, tuple[str, str]],
+) -> None:
+    fake, pin, _client = mtls_cgate
+    server, out, port = await start_mtls(fake, pin, None)
+    async with server:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        with contextlib.suppress(ConnectionError):
+            assert await asyncio.wait_for(reader.read(), 5) == b""
+        writer.close()
+    assert fake.received == []
+
+
+async def test_a_wrong_pin_refuses_the_server_and_forwards_nothing(
+    mtls_cgate: tuple[FakeCGate, str, tuple[str, str]],
+) -> None:
+    fake, _pin, client = mtls_cgate
+    server, out, port = await start_mtls(fake, "00" * 32, client)
+    async with server:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        with contextlib.suppress(ConnectionError):
+            assert await asyncio.wait_for(reader.read(), 5) == b""
+        writer.close()
+    assert "does not match the pin: refusing" in out.getvalue()
+    assert fake.received == []
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--upstream-tls"],  # no pin
+        ["--upstream-cert", "c.pem", "--upstream-key", "k.pem", "--upstream-pin-sha256", "ab"],
+        ["--upstream-tls", "--upstream-cert", "c.pem", "--upstream-pin-sha256", "ab"],
+    ],
+)
+def test_unsafe_upstream_option_combinations_are_refused(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str]
+) -> None:
+    monkeypatch.setattr("sys.argv", ["cgate_proxy.py", "--upstream-host", "h", *argv])
+    with pytest.raises(SystemExit) as exc:
+        proxy.main()
+    assert exc.value.code not in (0, None)
