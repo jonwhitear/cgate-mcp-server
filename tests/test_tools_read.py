@@ -7,7 +7,13 @@ from mcp import Client
 from mcp.server.mcpserver import MCPServer
 
 from cbus_mcp.service import CGateService
-from cbus_mcp.tools.read import _pp_byte, _pp_byte_list, _pp_secondary_application, _scene_slots
+from cbus_mcp.tools.read import (
+    _key_blocks,
+    _pp_byte,
+    _pp_byte_list,
+    _pp_secondary_application,
+    _scene_slots,
+)
 from tests.conftest import make_settings
 from tests.fake_cgate import FakeCGate
 
@@ -150,6 +156,46 @@ async def test_get_unit_decodes_control_app_group_for_a_switch(mcp_pair: Pair) -
     assert data["control_app_group"] == 7
     assert data["control_app_group_name"] == "Group 7"  # sanitized fixture name for trigger grp 7
     assert data["button_groups"] == [250, 1, 5, 254, 42, 255, 255, 251, 249]
+
+
+def _keys(data: Any) -> dict[int, list[tuple[int, int]]]:
+    return {k["key"]: [(g["application"], g["group"]) for g in k["groups"]] for k in data["keys"]}
+
+
+@pytest.mark.parametrize(
+    ("unit", "expected"),
+    [
+        # KEYB4: key 3 drives two blocks; keys 2 and 4 only trigger scenes.
+        (10, {1: [(56, 17)], 3: [(56, 23), (56, 24)]}),
+        # Keys are not in block order, and key 2's block is on the secondary application.
+        (
+            15,
+            {
+                1: [(56, 1)],
+                2: [(202, 5)],
+                3: [(56, 250)],
+                4: [(56, 254)],
+                5: [(56, 42)],
+                8: [(56, 251)],
+            },
+        ),
+        # Keys 5 and 6 reach back to earlier blocks.
+        (16, {1: [(56, 12)], 5: [(56, 1)], 6: [(56, 12)]}),
+        # An output unit has no BlockAllocation.
+        (1, {}),
+    ],
+)
+async def test_get_unit_maps_keys_through_block_allocation(
+    mcp_pair: Pair, unit: int, expected: dict[int, list[tuple[int, int]]]
+) -> None:
+    data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": unit})
+    assert _keys(data) == expected
+
+
+def test_key_blocks_skips_unused_blocks_and_tolerates_missing_parameters() -> None:
+    assert _key_blocks("0x3 0x2", [7, 255], None) == [(1, [(0, 7, False)])]
+    assert _key_blocks(None, [7], "0x0") == []
+    assert _key_blocks("0x1", [], None) == []
 
 
 async def test_get_unit_no_control_app_group_assigned(mcp_pair: Pair) -> None:

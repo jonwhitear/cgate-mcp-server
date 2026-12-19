@@ -21,6 +21,32 @@ command port only; it never talks to the C-Bus network or the CNI/PCI directly.
 raw C-Gate addresses, and are validated before anything is sent. Lighting (app 56) and trigger
 control (app 202) only.
 
+## Tested units
+
+`get_unit` has been run against these units on one live installation with C-Gate 3.8.0. Other
+types and firmware versions should return their raw parameters, but the decoded fields are
+untested on them.
+
+| Unit type | Catalogue number | Firmware | What `get_unit` decodes beyond the raw parameters |
+|---|---|---|---|
+| `KEYB2`, `KEYB4` | 5082NL, 5084NL | 2.4, 2.5 | keys to groups, trigger group, local scenes |
+| `KEYE1`, `KEYE4` | 5031NMML | 2.4 | keys to groups, trigger group, local scenes |
+| `KEYEIR1` | 5031NMMIRL | 2.3 | keys to groups, local scenes |
+| `KEY1` | 5031N | 1.2 | keys to groups |
+| `KEYGL5` (touchscreen) | 5055EDL | 5.4 | nothing: raw parameters only |
+| `SENPIRIA`, `SENPIRIB` | 5751L, 5753L | 1.2, 2.3, 2.4 | block and key groups |
+| `SENPILL` | 5753PEIRL | 2.3 | block and key groups |
+| `SENPIROA` | 5750WPL | 2.4 | block and key groups |
+| `DIMDN8` | L5508D1A | 1.3, 2.7 | channel groups |
+| `RELDN4`, `RELDN12` | L5504RVF, L5512RVF | 2.7 | channel groups |
+| `RELAY4` | 5504RDP | 1.0 | channel groups |
+| `RELDF1` (fan controller) | L5501RFCP | 2.6 | channel group |
+| `PCLOCALU` (PC interface) | 5500PCU | 5.4 | none needed |
+
+The decoding comes from undocumented tag-database parameters and is only partly confirmed
+against the hardware. Press actions, sensor behaviour and output logic are not decoded. Values
+come from C-Gate's tag database, not the unit itself, so they can be out of date.
+
 ## Configuration
 
 Environment variables, prefix `CBUS_MCP_`:

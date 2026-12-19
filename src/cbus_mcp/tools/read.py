@@ -84,6 +84,21 @@ class Scene(BaseModel):
     groups: list[SceneGroupLevel]
 
 
+class KeyGroup(BaseModel):
+    block: int = Field(description="Block index, i.e. the position in button_groups")
+    application: int | None = Field(
+        description="Application the group belongs to: the unit's primary, or its secondary if "
+        "the block is flagged so. Null if the tag database does not give it."
+    )
+    group: int
+    name: str | None = Field(default=None, description="Tag-database name, if it has one")
+
+
+class Key(BaseModel):
+    key: int = Field(description="Key number from 1, physical or virtual")
+    groups: list[KeyGroup]
+
+
 class UnitDetail(BaseModel):
     network: int
     unit: int
@@ -92,8 +107,8 @@ class UnitDetail(BaseModel):
         default_factory=dict,
         description="Raw <PP> name=value pairs from the tag database (DBGETXML), as C-Gate "
         "returns them (hex strings, space-separated for arrays). Undocumented and unit-type "
-        "specific; empty if the unit has none. control_app_group and button_groups below "
-        "decode the two fields of this block known to matter for scene/button wiring.",
+        "specific; empty if the unit has none. control_app_group, button_groups, keys and scenes "
+        "below decode the parts of this block known to matter for scene/button wiring.",
     )
     control_app_group: int | None = Field(
         default=None,
@@ -108,10 +123,18 @@ class UnitDetail(BaseModel):
     )
     button_groups: list[int] = Field(
         default_factory=list,
-        description="Lighting (app 56) group address per key/button/output slot, decoded from "
-        "the GroupAddress programming parameter; 255 means that slot is unused. Index = key "
-        "number - 1 (key 1 is index 0), confirmed by a differential test on a KEYB2 unit; not "
-        "yet verified on other unit/key-count types. See docs/spike-unit-programming.md 6.1.",
+        description="Group address per block (input units) or output channel slot (output "
+        "units), decoded from the GroupAddress programming parameter; 255 means unused. On "
+        "input units the index is NOT the key number: use keys for that. A block may belong to "
+        "the secondary application rather than lighting. Empty does not prove that nothing is "
+        "configured (touchscreen units store their groups differently).",
+    )
+    keys: list[Key] = Field(
+        default_factory=list,
+        description="The groups each key of an input unit is assigned to, decoded from the "
+        "BlockAllocation and SecondApplicationBlocks programming parameters. Keys with no "
+        "group are left out, which includes keys that only send a scene trigger. Empty for "
+        "units without BlockAllocation, such as outputs and touchscreens.",
     )
     scenes: list[Scene] = Field(
         default_factory=list,
@@ -181,6 +204,28 @@ def _pp_secondary_application(raw: str | None) -> int | None:
     bytes_ = _pp_byte_list(raw)
     app = bytes_[1] if len(bytes_) >= 2 else None
     return None if app == _UNUSED_GROUP else app
+
+
+def _key_blocks(
+    allocation_raw: str | None, groups: list[int], secondary_raw: str | None
+) -> list[tuple[int, list[tuple[int, int, bool]]]]:
+    """[(key_number, [(block, group, on_secondary_application), ...]), ...].
+
+    BlockAllocation holds one bitmask per key (entry 0 is key 1); bit b selects block b, i.e.
+    GroupAddress[b]. SecondApplicationBlocks is a bitmask of the blocks that use the secondary
+    application. Unused (0xff) blocks and keys left with none are dropped.
+    """
+    secondary = _pp_byte(secondary_raw) or 0
+    out: list[tuple[int, list[tuple[int, int, bool]]]] = []
+    for key, mask in enumerate(_pp_byte_list(allocation_raw), start=1):
+        blocks = [
+            (block, group, bool(secondary >> block & 1))
+            for block, group in enumerate(groups[:8])
+            if mask >> block & 1 and group != _UNUSED_GROUP
+        ]
+        if blocks:
+            out.append((key, blocks))
+    return out
 
 
 def _scene_slots(
@@ -308,8 +353,9 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
         """Read every parameter C-Gate holds for a unit (name, type, firmware, groups, state).
 
         Also decodes button/scene wiring from the tag database's programming parameters, where
-        present: control_app_group (which trigger/scene a control button fires), button_groups
-        (lighting group per button/output slot), and scenes (groups and levels this unit's local
+        present: control_app_group (which trigger/scene a control button fires), keys (the groups
+        each key of an input unit is assigned to), button_groups (group per block or output
+        channel slot), and scenes (groups and levels this unit's local
         scene sets when recalled). See docs/spike-unit-programming.md for how these were worked
         out and their limits.
 
@@ -351,6 +397,27 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
             for action, entries in _scene_slots(pp.get("SceneTablePointer"), pp.get("SceneTable"))
         ]
 
+        button_groups = _pp_byte_list(pp.get("GroupAddress"))
+        primary_app = _pp_byte(pp.get("Application"))
+        secondary_app = _pp_secondary_application(pp.get("Application"))
+        keys: list[Key] = []
+        for key, blocks in _key_blocks(
+            pp.get("BlockAllocation"), button_groups, pp.get("SecondApplicationBlocks")
+        ):
+            key_groups: list[KeyGroup] = []
+            for block, group_address, on_secondary in blocks:
+                app = secondary_app if on_secondary else primary_app
+                tags = db.application(app) if app is not None else None
+                name = (
+                    next((g.name for g in tags.groups if g.address == group_address), None)
+                    if tags
+                    else None
+                )
+                key_groups.append(
+                    KeyGroup(block=block, application=app, group=group_address, name=name)
+                )
+            keys.append(Key(key=key, groups=key_groups))
+
         return UnitDetail(
             network=network,
             unit=unit,
@@ -358,7 +425,8 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
             programming_parameters=pp,
             control_app_group=control_app_group,
             control_app_group_name=control_app_group_name,
-            button_groups=_pp_byte_list(pp.get("GroupAddress")),
+            button_groups=button_groups,
+            keys=keys,
             scenes=scenes,
         )
 

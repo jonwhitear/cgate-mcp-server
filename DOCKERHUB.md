@@ -24,6 +24,32 @@ Source, docs and Helm chart: https://github.com/jonwhitear/cgate-mcp-server
 
 Lighting (application 56) and trigger control (application 202) are supported.
 
+## Tested units
+
+`get_unit` has been run against these units on one live installation with C-Gate 3.8.0. Other
+types and firmware versions should return their raw parameters, but the decoded fields are
+untested on them.
+
+| Unit type | Catalogue number | Firmware | What `get_unit` decodes beyond the raw parameters |
+|---|---|---|---|
+| `KEYB2`, `KEYB4` | 5082NL, 5084NL | 2.4, 2.5 | keys to groups, trigger group, local scenes |
+| `KEYE1`, `KEYE4` | 5031NMML | 2.4 | keys to groups, trigger group, local scenes |
+| `KEYEIR1` | 5031NMMIRL | 2.3 | keys to groups, local scenes |
+| `KEY1` | 5031N | 1.2 | keys to groups |
+| `KEYGL5` (touchscreen) | 5055EDL | 5.4 | nothing: raw parameters only |
+| `SENPIRIA`, `SENPIRIB` | 5751L, 5753L | 1.2, 2.3, 2.4 | block and key groups |
+| `SENPILL` | 5753PEIRL | 2.3 | block and key groups |
+| `SENPIROA` | 5750WPL | 2.4 | block and key groups |
+| `DIMDN8` | L5508D1A | 1.3, 2.7 | channel groups |
+| `RELDN4`, `RELDN12` | L5504RVF, L5512RVF | 2.7 | channel groups |
+| `RELAY4` | 5504RDP | 1.0 | channel groups |
+| `RELDF1` (fan controller) | L5501RFCP | 2.6 | channel group |
+| `PCLOCALU` (PC interface) | 5500PCU | 5.4 | none needed |
+
+The decoding comes from undocumented tag-database parameters and is only partly confirmed
+against the hardware. Press actions, sensor behaviour and output logic are not decoded. Values
+come from C-Gate's tag database, not the unit itself, so they can be out of date.
+
 ## Safety
 
 - `CBUS_MCP_READ_ONLY` defaults to `true`. In that mode the C-Gate client refuses any command
@@ -44,7 +70,7 @@ docker run -d --read-only -p 8080:8080 \
   -e CBUS_MCP_CGATE_PROJECT=<project name> \
   -e CBUS_MCP_CGATE_NETWORKS=<network number> \
   -e CBUS_MCP_AUTH_TOKEN=<a long random token> \
-  jonwhitear/cbus-mcp:v0.1.2
+  jonwhitear/cbus-mcp:v0.1.3
 ```
 
 Then point an MCP client at it:
@@ -60,7 +86,7 @@ the trust boundary):
 ```
 docker run -i --rm -e CBUS_MCP_TRANSPORT=stdio \
   -e CBUS_MCP_CGATE_HOST=<c-gate host> -e CBUS_MCP_CGATE_PROJECT=<project> \
-  -e CBUS_MCP_CGATE_NETWORKS=<network> jonwhitear/cbus-mcp:v0.1.2
+  -e CBUS_MCP_CGATE_NETWORKS=<network> jonwhitear/cbus-mcp:v0.1.3
 ```
 
 `GET /healthz` is liveness. `GET /readyz` returns 200 only when C-Gate is reachable and every

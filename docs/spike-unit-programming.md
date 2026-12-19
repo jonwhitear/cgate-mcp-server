@@ -395,3 +395,20 @@ This corroborates, and in one place corrects the framing of, sections 6.2/6.3:
 - **Real-world match, not just plausible.** "C-Bus Scenes" (3575) gives, as its own first example of
   a scene's use: "turn off all the lights in a home from the master bedroom key input unit" — close
   to a verbatim description of the exact scene decoded in section 6.2.
+
+### 6.5 Correction to 6.1: keys map to blocks through `BlockAllocation` (2026-12-19)
+
+The "key N is array index N-1" rule in 6.1 is wrong in general. `GroupAddress` is indexed by
+**block**. `BlockAllocation` holds one bitmask per key (entry 0 is key 1) naming the blocks that
+key drives, and `SecondApplicationBlocks` flags the blocks on the secondary application. `BED2SW`
+allocates key N to block N, so the 6.1 differential test could not tell the two apart.
+
+| Unit | `BlockAllocation` (first entries) | Result |
+|---|---|---|
+| `MBR_SW` (4 keys) | `1 2 14 8` (hex) | key 3 drives blocks 2 and 4: both bedside GPOs |
+| `FRONT_SW` | `2 4 1 8` | key 1 is group 1; key 2 is group 5 on application 202 |
+| `LOUN_SW` | `1 2 4 8 10 1` | key 5 is block 4; key 6 is block 0 |
+
+The Toolkit help "Blocks tab" topic agrees that blocks are assigned to keys. `get_unit` now
+reports this as `keys`. **Not yet confirmed with the owner** by pressing keys or in Toolkit.
+
