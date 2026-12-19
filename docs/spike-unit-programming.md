@@ -1,0 +1,194 @@
+# Spike: how C-Gate programs C-Bus units (Phase 6)
+
+Status: **closed. Decision: keep unit parameters read-only; `set_unit_param` is not implemented.**
+Sections 1 to 3 are documentation and read-only queries; section 1.3 is Toolkit's own session
+captured through the proxy; section 4 is the capture procedure and its outcome. The owner
+confirmed the recommendation in section 5 on 2026-12-19: going further would mean extracting
+C-Bus Toolkit's client certificate and private key from its installation to authenticate as it to
+C-Gate's secure port, which was ruled out. No further unit-programming work is planned unless a
+separately issued client certificate becomes available (see section 5).
+Observations, inferences and the recommendation are kept apart on purpose.
+
+## 1. Observations
+
+### 1.1 Documented interface (2002 command reference, 2006 Server Guide, newer manual)
+
+- `GET <unit> <param>` / `SET <unit> <param> <value>`; `<param>` may be `*` (all values), `?`
+  (names) or `??` (names with descriptions).
+- Access levels, lowest first: none, connect, monitor, operate, admin, program.
+- Per-unit parameters and who may `SET` them (reference section 7.5 and 7.6):
+
+  | Parameter | `GET` | `SET` | Meaning |
+  |---|---|---|---|
+  | `Name` | monitor | operate | C-Gate's name for the object (not the address) |
+  | `Address` | monitor | **program** | "Setting this value will change the C-Bus Unit's address on the network. Use this with care." |
+  | `PSyncTime` | monitor | operate | seconds between parameter syncs |
+  | `Application`, `Application2`, `Type`, `Version` | monitor | none | read-only |
+  | `Groups`, `Area`, `Terminals` | monitor | none | read-only |
+  | terminal `Load`, `Name` | monitor | operate | in-memory labels |
+
+- Methods: unit `Sync` and `PSync` (admin); network `Sync`, `Open`, `Close` (admin) and
+  `Unravel` (program: "scan, detect and re-address any C-Bus units that have duplicate unit
+  addresses").
+- `LOCK <object>` / `UNLOCK <object>`: **advisory** lock for cooperating applications; "you
+  must assume that the object is likely to be modified by the holder of the lock". Locks end with
+  the session.
+- The guide has response codes for a "parameter programming session" (121 names a session, 122
+  "no open sessions", 315 "parameter information returned from a PP command") and a config
+  parameter `pp.spec-base-directory` (default `unitspec/`, "base directory for Unit
+  Specifications"). **No `PP` command is documented anywhere.**
+
+### 1.2 Live server (C-Gate 3.8.0, read-only queries)
+
+- `HELP PP` returns `400 Syntax Error` (no such help topic). `HELP LOCK`, `UNLOCK`, `LOGOUT`,
+  `NETWORK` (only `LOCATE`), `ENABLE`, `TRANSFORM` (project-file conversion only) exist and add
+  nothing for unit programming. `HELP` has no text for `DBVERIFY`, `DBVALIDATE`, `DBUPDATE`,
+  `DBTAGLIST`, `SCENE`.
+- Each unit object exposes (via `GET <unit> ??`) among others: `UnitBlock` ("Unit blocks for this
+  unit"), `SlotGroups` and `Groups` ("List of groups used by this unit"), `PartName`
+  ("user-defined part name"), `ProjectName`, `LearnEnable`, `Address`, `Name`, `ShortName`,
+  `PSyncTime`, `State`, `ErrorFlags`, `SummaryFlags`. Fixture: `tests/fixtures/get_unit_all.txt`.
+- `UnitBlock` holds what looks like the unit's memory image as text, e.g.
+  `:m:2a:8e,8b,2c,93,14,1e :m:23:9e,eb,24,79,e7,9e :m:50:ff,5,a,ff,1,b,c,ff,ff,ff,... :i:d:0,0,...`.
+  The `:m:50:` block matches that unit's `SlotGroups`, so the blocks are real unit memory.
+- The tag database (`DBGETXML //HOME/254`) holds each unit's configuration as
+  `<PP Name="..." Value="..."/>` elements (`UnitAddress`, `Application`, `LightLevel`, ...). These
+  are the offline, per-parameter form of the same configuration.
+- This workstation connects at `Program` level (`LOGIN` -> `210 Access level: Program`).
+
+### 1.3 Toolkit's own session (captured through the logging proxy, 2026-12-19)
+
+C-Bus Toolkit v1.18.0 (build 2754), running in a VM, was pointed at the proxy. Toolkit accepted the
+proxy's self-signed certificate without any trust change, so it does not validate the server
+certificate. It connected over TLS and sent this, in order (each command is prefixed `&4[n]`, a
+priority-4 background command with an id):
+
+| # | Toolkit sent | C-Gate answered |
+|---|---|---|
+| 2 | `get cgate version` | `300 cgate: version=v3.8.0 (build 2348)` |
+| 3 | `apiver` | `138-` lines (below) |
+| 4 | `login` | `210 Access level: Program` |
+| 5 | `event e5s1c1` | `200 OK.` (event stream on the same connection) |
+| 6 | `SESSION_ID TAG CBusToolkit v1.18.0 (Build 2754)` | `200 OK.` |
+| 7 | `project dir all` | `123 project=HOME repository=SQL ...` |
+| 8 | `net list_all` | `135 project=HOME address=//HOME/254 ... state=ok interfaceState=running` |
+| 9 | **`pp get_unit_catalog`** | **`420 Access denied.`** |
+
+Toolkit then reported "Could not load Unit Catalog" (`TCGateUnitCatalog.LoadFromCGate`) and stopped.
+
+`apiver` lists the interface versions C-Gate 3.8.0 supports. The relevant ones: `cmd-pp=3.0` (the
+parameter-programming command family), `schema-unitspec=1.2`, `schema-patch=1.0`,
+`schema-cbusunits=2.0`, `obj-unit=1.8`, `obj-network=1.3`, `cmd-db=2.1`, `cmd-file=1.3`,
+`cmd-net=2.1`, `cmd-project=1.4`, `cmd-transform=1.2`, `config=1.6`, `access=1.0`, `event=2.1`,
+`cmd-syntax=1.0`. Also present: `ccp=1.2`, `scp=1.0`, `topology=1.0`, `calculator=1.2`.
+
+**The `PP` family exists, and is gated.** Reproduced with this project's own client on the plain port:
+`login` answers `210 Access level: Program`, then `pp get_unit_catalog` answers `420 Access denied.`
+So `Program` access over the plain command port is **not** enough for `PP`. C-Gate's TLS port
+(20123) rejects a client that does not present a certificate (`SSLV3_ALERT_BAD_CERTIFICATE`), so
+client-certificate authentication is on, as the manual says it can be. Toolkit presumably gets `PP`
+access through that authenticated TLS channel. The proxy could not reproduce that (it speaks plain
+to C-Gate and has no client certificate), which is why Toolkit failed behind it.
+
+No public documentation of the `PP` commands was found (searched the manuals, the Clipsal/Schneider
+release notes and the web).
+
+## 2. Inferences (not verified)
+
+- Toolkit programs a unit by writing its memory blocks over C-Bus, driven by the `<PP>` values and a
+  unit specification from `unitspec/`. C-Gate would be the transport for those writes.
+- The unit-programming commands are the undocumented `PP` family (`apiver` reports `cmd-pp=3.0`),
+  not `SET`. Only `pp get_unit_catalog` has been seen; the commands that open a programming
+  session, read a unit and write it have not.
+- `PP` is only available on a client-certificate-authenticated TLS connection (inferred from the
+  `420` on the plain port and the certificate requirement on 20123; not proven that the certificate
+  is the deciding factor, since the plain port cannot be tested with one).
+- Changing group assignments, key functions or load types is more than `SET Name`: it needs those
+  memory writes. `SET Name` and `SET PartName` may only change C-Gate's own labels, not the unit.
+
+## 3. Risks (before any write test)
+
+- A wrong memory write can leave a unit misconfigured or unresponsive on the bus. Recovery may need
+  Toolkit and sometimes physical access to the unit.
+- `SET <unit> Address` re-addresses a physical unit and can create a duplicate address on the
+  network; it must never be sent casually.
+- Programming can lock or disturb the network. Another client (Toolkit, our MCP server, openHAB)
+  writing at the same time is a conflict risk. The advisory `LOCK` is not enforced.
+- The MCP server must keep unit parameters **read-only** until this spike says otherwise.
+
+## 4. Toolkit traffic capture (procedure, and what happened)
+
+**Outcome (2026-12-19):** the proxy and VM setup worked, and Toolkit's opening sequence was captured
+(section 1.3), but the capture stops at `pp get_unit_catalog`: C-Gate denies `PP` on the plain
+upstream connection the proxy uses, so Toolkit never got far enough to read or write a unit. Getting
+further needs the TLS client leg described in section 5. The VM was on NAT, so Toolkit reached the
+proxy at `10.0.2.2` and the proxy listened on loopback only.
+
+Tools: `scripts/cgate_proxy.py`, a logging TCP proxy, and `scripts/make_proxy_cert.py`, which
+makes a 7-day self-signed certificate for it. The proxy forwards every byte unchanged and logs
+each line with a timestamp and direction; `LOGIN` credentials are redacted. It was smoke-tested
+against the live C-Gate with read-only traffic over both plain and TLS.
+
+**Why TLS termination.** Toolkit talks to a remote C-Gate over TLS (ports 20123 to 20126, the
+plain ports plus 100). The real C-Gate presents Schneider's stock self-signed certificate
+(`CN=Kipper Client`, issued by `System Software`), which does not match its hostname, so Toolkit
+is either accepting any certificate or trusting that CA. The proxy therefore listens with TLS on
+those ports using its own temporary certificate, and talks plain to C-Gate on 20023 to 20026
+(this client's address already has `Program` access on the plain port).
+Unknown until tried: whether Toolkit accepts a different certificate, and whether C-Gate also
+expects a client certificate or a `LOGIN`. The proxy log records the handshake outcome.
+
+Procedure (owner present, a **non-critical** unit, nothing else writing to C-Gate):
+
+1. Restore point: capture the target unit with `get_unit` / the probe (`GET <unit> *` including
+   `UnitBlock`) and `DBGETXML //HOME/254`. Keep both.
+2. Generate the certificate, naming every address Toolkit will use to reach the proxy:
+   `uv run python -I scripts/make_proxy_cert.py --san <proxy-ip>`.
+3. Start the proxy on the machine Toolkit can reach, allowing only Toolkit's address, mapping all
+   four TLS ports, for example
+   `uv run python -I scripts/cgate_proxy.py --upstream-host <cgate-host> --listen-host <proxy-ip>
+   --allow-client <toolkit-ip> --tls-cert captures/tls/proxy-cert.pem --tls-key
+   captures/tls/proxy-key.pem --map 20123:20023 --map 20124:20024 --map 20125:20025
+   --map 20126:20026`.
+4. In Toolkit, change the C-Gate server address to the proxy (note the original value). If Toolkit
+   rejects the certificate, import `proxy-cert.pem` into the client's trusted roots for the
+   duration of the capture and remove it afterwards.
+5. In Toolkit, in this order, noting the time of each step: connect and open the project; read the
+   unit's configuration; make one trivial reversible change (for example a part name, or one unused
+   group slot) and write it to the unit; read it back; revert it and write again.
+6. Stop the proxy, restore Toolkit's server address, delete `captures/tls/` and any imported
+   certificate, and keep `captures/proxy-*.log` (it holds real names; it is gitignored).
+
+What the capture should answer:
+
+- (a) the exact commands for reading and writing unit configuration, which parameters they cover,
+  and how they differ from the tag-database commands (`DBSET`);
+- (b) whether a `Sync`, `PSync` or other commit step is required afterwards;
+- (c) the access level needed;
+- (d) whether Toolkit takes a lock or stops the network while programming.
+
+## 5. Recommendation
+
+**Keep unit parameters read-only in the MCP server, and do not build `set_unit_param`.**
+
+- This server talks to C-Gate's plain port, and C-Gate answers every `PP` command there with
+  `420 Access denied`, even at `Program` access. Unit programming would need the TLS port with a
+  client certificate this project does not have, plus a protocol that is undocumented and has to
+  be reverse-engineered from Toolkit traffic.
+- A wrong memory write can leave a unit misconfigured or unresponsive on the bus; the failure mode
+  is physical, not just logical.
+- `get_unit` already returns every parameter, including `UnitBlock`, so an agent can inspect and
+  record a unit's configuration. Group and unit **names** are changeable today with `set_tag`
+  (tag database), which needs none of this.
+
+**Considered and declined (2026-12-19):** continuing the capture by extracting C-Bus Toolkit's own
+client certificate and private key from its installation, to present that credential through the
+proxy's upstream TLS leg and authenticate as Toolkit to C-Gate's secure port. The proxy's upstream
+TLS client leg (certificate pinning, optional client cert) was built and tested so this was
+technically possible, but taking a credential provisioned for one application and reusing it to
+impersonate that application to a production system was ruled out. The owner confirmed stopping
+here.
+
+The only remaining path, if ever revisited: a **separately issued** client certificate (not
+Toolkit's), obtained through Schneider/Clipsal's normal provisioning channel, used the same way.
+Absent that, this spike is closed with no `set_unit_param` tool.

@@ -54,8 +54,10 @@ class FakeCGate:
         """The listening port; remembered after stop() so tests can restart on it."""
         return self._port
 
-    async def start(self, port: int = 0) -> None:
-        self._server = await asyncio.start_server(self._handle, "127.0.0.1", port or self._port)
+    async def start(self, port: int = 0, ssl: object = None) -> None:
+        self._server = await asyncio.start_server(
+            self._handle, "127.0.0.1", port or self._port, ssl=ssl
+        )
         self._port = int(self._server.sockets[0].getsockname()[1])
 
     async def stop(self) -> None:

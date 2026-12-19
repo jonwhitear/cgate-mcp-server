@@ -1,0 +1,7 @@
+101-Help: TRANSFORM commands:
+101-Help:  TRANSFORM ? Help for these commands
+101-Help:  TRANSFORM MIGRATE_SQL - Migrate a SQLite (DB) Project file to the latest Schema version
+101-Help:  TRANSFORM PROJECT - Transform a Project database using a transform (XSLT script)
+101-Help:  TRANSFORM SQL_TO_XML - Transform a SQLite (DB) Project file to an XML Project file
+101-Help:  TRANSFORM SQL_TO_XML_CGATE2 - Transform a SQLite (DB) Project file to an cgate2 XML Project file, converted project file should not include any tags introduced in cgate3 
+101 Help:  TRANSFORM XML_TO_SQL - Transform an XML Project file to a SQLite (DB) Project file

@@ -1,0 +1,2 @@
+101-Help: Syntax:  UNLOCK <object>
+101 Help: Releases an advisory lock on this object.

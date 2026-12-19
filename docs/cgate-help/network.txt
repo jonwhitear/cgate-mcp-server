@@ -1,0 +1,3 @@
+101-Help: NETWORK commands:
+101-Help:  NETWORK ? Help for these commands
+101 Help:  NETWORK LOCATE - Send a locate message on the network application

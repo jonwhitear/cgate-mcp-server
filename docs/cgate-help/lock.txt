@@ -1,0 +1,5 @@
+101-Help: Syntax:  LOCK <object>
+101-Help: Sets an advisory lock on this object. If a lock is set, then
+101-Help: you must assume that the object is likely to be modified by the
+101-Help: holder of the lock.  Locks are released when sessions end, or after
+101 Help: a LOGIN command or with the use of UNLOCK.
