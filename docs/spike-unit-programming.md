@@ -290,6 +290,14 @@ named "All lights off" in that group's own action table). **The unit's local sce
 to that same group** — there is no separately configured "which group does the scene listen to"
 value in Toolkit's UI, it reuses `control_app_group`.
 
+Caution on the exact label: per Toolkit's own documentation (section 6.4), "Trigger 1" is Toolkit's
+own numbering of this key's first trigger-function slot, not necessarily the action number itself —
+the real action is chosen separately, by name, from an "Action Selector" dropdown in a sub-dialog.
+Here that chosen action ("All lights off") happens to also be numbered 1 in the group's own action
+table, so the two numbers agree, but that is not something the UI label guarantees in general. The
+action number this server reports (`Scene.action`, section 6.3) is decoded independently from bytes
+and cross-checked against live network behaviour — it does not rely on this UI label at all.
+
 **Byte-level decode of `SceneTable`**, confirmed empirically: a flat array of `(group, level)` byte
 pairs. A `0xff, 0xff` pair is padding/unused, not data (a real entry can still have level `0xff` if
 only its group byte is non-`0xff`; no case of a real group set to level 255 has been seen yet to
@@ -343,3 +351,47 @@ not use a stored slot at all (it is commonly a built-in "all off" on many trigge
 not necessarily unit-specific stored data) — `get_unit` will report whatever `action` number a
 slot's position implies, including 1 for the first slot, but action 0 specifically remains
 untested.
+
+### 6.4 Corroborated against vendor documentation (2026-12-19)
+
+The owner extracted C-Bus Toolkit's own compiled help file (`docs/Toolkit Help.chm`, converted to
+`docs/extracted_html/` and `docs/markdown_output/`) for use as a local reference. **Not committed**
+(copyrighted vendor material, same treatment as `Clipsal_PDFs/`; gitignored). References below are
+by topic title/ID so anyone with the same extraction can look them up; no extended passages are
+reproduced here.
+
+This corroborates, and in one place corrects the framing of, sections 6.2/6.3:
+
+- **Format confirmed.** "Scenes tab" (topic 10012, for a wired key input unit): "a scene command is
+  composed of a Lighting Type group selection and a defined power level in percent... up to 10
+  commands". Matches our decode exactly: `(group, level)` byte pairs, no separate per-entry ramp
+  byte, and 10 pairs = 20 bytes per slot, the exact spacing we derived from `SceneTablePointer`.
+- **Scene capacity varies by unit/model, not a fixed 4.** The same topic: "you can create up to
+  eight scenes" for this unit family, while the real units sampled in 6.3 only ever showed 4
+  pointer slots. Independently corroborates the 6.3 finding that pointer-slot count reflects a
+  model's storage layout, not a universal constant, and that real scene count must come from the
+  bytes, not from counting non-`0xff` pointers.
+- **The (group, action) pair for remote recall belongs to the *scene*, not the key.** "Scene Manager
+  for wired C-Bus networks" (1036) and the eDLT equivalent (18871): each stored scene has its own
+  "Scene Trigger Control" (group) and "Action Selector" (action) for remote triggering, set in the
+  Scene Manager dialog itself. "Remote triggering using a scene action selector" (714) confirms this
+  explicitly: *multiple scenes, on different units*, can be assigned to the *same* action selector,
+  so one key press can recall several independent units' scenes at once. This matches and explains
+  6.3's finding cleanly: each unit independently decides which action number recalls its own stored
+  scene; it is not a property of the key that fires the trigger.
+- **Revises how "Function: Trigger 1" should be read** (see the caution added to section 6.2 above):
+  per "Scene macro function (wired)" (11944) and "Remote triggering using a scene action selector"
+  (714), a key's "Trigger N" function label is Toolkit's own slot numbering, and the actual action
+  sent is chosen separately by name from an Action Selector dropdown. The two numbers agreeing on
+  `MBR_LHS` does not mean they always will.
+- **Partial explanation of the raw press-type fields.** "Key function tab" (4903) lists exactly four
+  press/release types — Short press, Short release, Long press, Long release — matching `JPCommand`
+  /`SRCommand`/`LPCommand`/`LRCommand` 3-for-4 by initials (`SR`, `LP`, `LR`; `JP` is very likely
+  "Short Press" by elimination, though that specific initial is not confirmed anywhere in the
+  docs). "Modify scene macro function (wired)" (11946) lists the named macro functions a key can
+  run on each press type (On, Off, Dimmer, Timer, Bell Press, and others) — still **not** found:
+  which raw byte value corresponds to which named macro function, so the specific numbers already
+  seen in `JPCommand` (12 on `MBR_LHS`, 14 on `BED2SW`) remain undecoded at the byte level.
+- **Real-world match, not just plausible.** "C-Bus Scenes" (3575) gives, as its own first example of
+  a scene's use: "turn off all the lights in a home from the master bedroom key input unit" — close
+  to a verbatim description of the exact scene decoded in section 6.2.
