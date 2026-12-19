@@ -225,6 +225,9 @@ __marimo__/
 # Vendor documentation (copyrighted, local reference only)
 Clipsal_PDFs/
 W0000360.pdf
+docs/Toolkit Help.chm
+docs/extracted_html/
+docs/markdown_output/
 
 # Raw C-Gate captures (real names, IPs, layout)
 captures/
