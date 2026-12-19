@@ -1,12 +1,16 @@
 # Spike: how C-Gate programs C-Bus units (Phase 6)
 
-Status: **closed. Decision: keep unit parameters read-only; `set_unit_param` is not implemented.**
+Status: **unit *programming* (writes) closed. Decision: keep unit parameters read-only;
+`set_unit_param` is not implemented.** Unit *configuration reading* continued afterwards (section
+6): `get_unit` now decodes button/scene wiring from the tag database, a read-only enhancement.
+
 Sections 1 to 3 are documentation and read-only queries; section 1.3 is Toolkit's own session
 captured through the proxy; section 4 is the capture procedure and its outcome. The owner
-confirmed the recommendation in section 5 on 2026-12-19: going further would mean extracting
-C-Bus Toolkit's client certificate and private key from its installation to authenticate as it to
-C-Gate's secure port, which was ruled out. No further unit-programming work is planned unless a
-separately issued client certificate becomes available (see section 5).
+confirmed the recommendation in section 5 on 2026-12-19: going further with *writes* would mean
+extracting C-Bus Toolkit's client certificate and private key from its installation to
+authenticate as it to C-Gate's secure port, which was ruled out. No unit-*programming* work is
+planned unless a separately issued client certificate becomes available (see section 5). Section 6
+is a read-only follow-on the same day, using data this server already reads.
 Observations, inferences and the recommendation are kept apart on purpose.
 
 ## 1. Observations
@@ -191,4 +195,48 @@ here.
 
 The only remaining path, if ever revisited: a **separately issued** client certificate (not
 Toolkit's), obtained through Schneider/Clipsal's normal provisioning channel, used the same way.
-Absent that, this spike is closed with no `set_unit_param` tool.
+Absent that, no `set_unit_param` tool is implemented, but see section 6 for a read-side follow-on.
+
+## 6. Postscript: configuration is legible via `DBGETXML`, without `PP` access (2026-12-19)
+
+The `PP` *command* (live write access) is gated, as section 5 concludes. But the **tag database**
+(`DBGETXML`, which this server already uses on the plain port for `list_groups`/`list_triggers`)
+carries the *same* per-unit configuration as a set of plainly named `<PP Name="..." Value="...">`
+elements — the same `schema-unitspec` that `apiver` reported (section 1.3). These are not
+documented either, but unlike the `UnitBlock` memory dump, most of their names are self-describing
+and several directly answer the original question ("how are scenes configured, which groups are
+connected to which input/button").
+
+Two fields confirmed by cross-referencing real units in this installation against independently
+known facts (the network's named trigger groups, and each switch's room/function):
+
+- **`ControlAppGroupAddress`** — the group address on the unit's secondary application (commonly
+  Trigger Control/202) that a control/scene button fires into. `0xff` means none assigned.
+- **`GroupAddress`** — one C-Bus lighting (app 56) group address per button/output slot, in slot
+  order; this is the same array as `SlotGroups`/the `UnitBlock` `:m:50:` block (confirmed earlier
+  in section 1.2), just under its real name.
+- **`Application`** (two bytes: primary, secondary) — the same data as the live `GET`
+  `Application`/`Application2` parameters, but self-contained within the one `DBGETXML` read, so
+  the secondary application can be resolved without a second command.
+
+Verification (read-only, no Toolkit change needed): three real keypads' `ControlAppGroupAddress`
+all resolved, via the network's own named trigger groups, to a scene whose name matches the
+switch's room or function —
+
+| Unit | `ControlAppGroupAddress` | Resolves to | Consistent with the unit's name? |
+|---|---|---|---|
+| `FRONT_SW` (front door switch) | 7 | "Front Door Trigger Group" | yes |
+| `KITCH_SW` (kitchen switch) | 1 | "Kitchen Trigger Group" | yes |
+| `BED2SW` (bed 2 switch) | 2 | "Bed 2 Fan Speed" | yes |
+| `SENSFRON` (a PIR sensor, not a keypad) | 255 (none) | — | yes (sensors have no scene button) |
+
+Not resolved: which array **index** in `GroupAddress` corresponds to which physical button number
+on a multi-button unit (needed to say "button 2 fires group X", not just "this unit's buttons fire
+groups X, Y, Z in some order"). A differential test — change one named button's group assignment
+through Toolkit, re-read `get_unit` before and after, see which index moved — would settle this and
+needs no `PP`/TLS access at all, since it only reads what `get_unit` already exposes.
+
+This is a read-only enhancement to `get_unit` (`control_app_group`, `control_app_group_name`,
+`button_groups`, and the raw `programming_parameters` dict), not a reopening of section 5's
+decision: it uses the same `DBGETXML` command this server already sends on the plain port, adds no
+new write path, and needs no certificate.

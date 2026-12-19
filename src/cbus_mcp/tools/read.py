@@ -69,6 +69,31 @@ class UnitDetail(BaseModel):
     network: int
     unit: int
     parameters: dict[str, str]
+    programming_parameters: dict[str, str] = Field(
+        default_factory=dict,
+        description="Raw <PP> name=value pairs from the tag database (DBGETXML), as C-Gate "
+        "returns them (hex strings, space-separated for arrays). Undocumented and unit-type "
+        "specific; empty if the unit has none. control_app_group and button_groups below "
+        "decode the two fields of this block known to matter for scene/button wiring.",
+    )
+    control_app_group: int | None = Field(
+        default=None,
+        description="Group address on the unit's secondary application (commonly Trigger "
+        "Control/202) that a control/scene button on this unit fires into, decoded from the "
+        "ControlAppGroupAddress programming parameter. Null if none is assigned.",
+    )
+    control_app_group_name: str | None = Field(
+        default=None,
+        description="Tag-database name of control_app_group on the unit's secondary "
+        "application, if there is one.",
+    )
+    button_groups: list[int] = Field(
+        default_factory=list,
+        description="Lighting (app 56) group address per button/output slot, decoded from the "
+        "GroupAddress programming parameter, in slot order; 255 means that slot is unused. "
+        "Which array index is which physical button/terminal is not confirmed; see "
+        "docs/spike-unit-programming.md.",
+    )
 
 
 class TriggerAction(BaseModel):
@@ -101,6 +126,33 @@ def _unit_summary(u: UnitInfo) -> UnitSummary:
 
 def _percent(level: int) -> int:
     return round(level * 100 / 255)
+
+
+def _pp_byte(raw: str | None) -> int | None:
+    """First hex byte of a PP value, e.g. ``"0x7"`` -> 7. None if missing or malformed."""
+    if not raw:
+        return None
+    try:
+        return int(raw.split()[0], 16)
+    except ValueError, IndexError:
+        return None
+
+
+def _pp_byte_list(raw: str | None) -> list[int]:
+    """All hex bytes of a PP array value. [] if missing, empty, or any token is malformed."""
+    if not raw:
+        return []
+    try:
+        return [int(tok, 16) for tok in raw.split()]
+    except ValueError:
+        return []
+
+
+def _pp_secondary_application(raw: str | None) -> int | None:
+    """Second byte of the PP ``Application`` field (primary, secondary). None if unassigned."""
+    bytes_ = _pp_byte_list(raw)
+    app = bytes_[1] if len(bytes_) >= 2 else None
+    return None if app == _UNUSED_GROUP else app
 
 
 def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
@@ -192,11 +244,43 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
     async def get_unit(network: Network, unit: Unit) -> UnitDetail:
         """Read every parameter C-Gate holds for a unit (name, type, firmware, groups, state).
 
+        Also decodes button/scene wiring from the tag database's programming parameters, where
+        present: control_app_group (which trigger/scene a control button fires) and
+        button_groups (lighting group per button/output slot). See docs/spike-unit-programming.md
+        for how these were worked out and their limits.
+
         Keep this output before changing a unit's configuration: it is the restore point.
         """
         address = addr.unit(network, unit)
         await service.ensure_open(network)
-        return UnitDetail(network=network, unit=unit, parameters=await client.get(address, "*"))
+        parameters = await client.get(address, "*")
+
+        db = await client.tag_database(network)
+        unit_tag = next((u for u in db.units if u.address == unit), None)
+        pp = unit_tag.parameters if unit_tag else {}
+
+        control_app_group = _pp_byte(pp.get("ControlAppGroupAddress"))
+        if control_app_group == _UNUSED_GROUP:
+            control_app_group = None
+        control_app_group_name = None
+        if control_app_group is not None:
+            secondary_app = _pp_secondary_application(pp.get("Application"))
+            application = db.application(secondary_app) if secondary_app is not None else None
+            if application is not None:
+                group = next(
+                    (g for g in application.groups if g.address == control_app_group), None
+                )
+                control_app_group_name = group.name if group else None
+
+        return UnitDetail(
+            network=network,
+            unit=unit,
+            parameters=parameters,
+            programming_parameters=pp,
+            control_app_group=control_app_group,
+            control_app_group_name=control_app_group_name,
+            button_groups=_pp_byte_list(pp.get("GroupAddress")),
+        )
 
     @mcp.tool(annotations=READ_ANNOTATIONS)
     @guarded

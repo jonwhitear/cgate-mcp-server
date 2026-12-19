@@ -7,6 +7,7 @@ from mcp import Client
 from mcp.server.mcpserver import MCPServer
 
 from cbus_mcp.service import CGateService
+from cbus_mcp.tools.read import _pp_byte, _pp_byte_list, _pp_secondary_application
 from tests.conftest import make_settings
 from tests.fake_cgate import FakeCGate
 
@@ -116,6 +117,54 @@ async def test_get_group_level(mcp_pair: Pair, fake: FakeCGate) -> None:
 async def test_get_unit(mcp_pair: Pair) -> None:
     data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": 1})
     assert data["parameters"]["Type"] == "DIMDN8" and data["parameters"]["Groups"] == "5,10,1,11,12"
+    # Unit 1 is a dimmer: no secondary (trigger) application, so no control-app group.
+    assert data["control_app_group"] is None and data["control_app_group_name"] is None
+    assert data["button_groups"] == [
+        255,
+        5,
+        10,
+        255,
+        1,
+        11,
+        12,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+    ]
+    assert data["programming_parameters"]["GroupAddress"] == (
+        "0xff 0x5 0xa 0xff 0x1 0xb 0xc 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff"
+    )
+
+
+async def test_get_unit_decodes_control_app_group_for_a_switch(mcp_pair: Pair) -> None:
+    """Unit 15 is a real keypad from the Phase 0/6 capture: secondary app 202 (trigger), with
+    ControlAppGroupAddress=7 and GroupAddress matching the values seen live against C-Gate
+    (docs/spike-unit-programming.md). Confirms get_unit decodes button/scene wiring correctly."""
+    data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": 15})
+    assert data["control_app_group"] == 7
+    assert data["control_app_group_name"] == "Group 7"  # sanitized fixture name for trigger grp 7
+    assert data["button_groups"] == [250, 1, 5, 254, 42, 255, 255, 251, 249]
+
+
+async def test_get_unit_no_control_app_group_assigned(mcp_pair: Pair) -> None:
+    """Unit 11 has a secondary application but ControlAppGroupAddress=0xff (unassigned)."""
+    data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": 11})
+    assert data["control_app_group"] is None and data["control_app_group_name"] is None
+
+
+async def test_get_unit_unknown_to_tag_database_has_empty_programming_data(
+    mcp_pair: Pair,
+) -> None:
+    """A unit address absent from the DBGETXML tree degrades gracefully, not an error."""
+    data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": 99})
+    assert data["programming_parameters"] == {}
+    assert data["control_app_group"] is None and data["button_groups"] == []
 
 
 async def test_list_triggers(mcp_pair: Pair) -> None:
@@ -209,3 +258,41 @@ async def test_open_state_is_cached_briefly(mcp_pair: Pair, fake: FakeCGate) -> 
     await ok(mcp_pair, "get_group_level", {"network": 254, "group": 1})
     await ok(mcp_pair, "get_group_level", {"network": 254, "group": 2})
     assert sum(r.endswith("NET LIST") for r in fake.received) == 1
+
+
+# -- pure decode helpers --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("0x7", 7), ("0xff", 255), (" 0x1  ", 1), (None, None), ("", None), ("garbage", None)],
+)
+def test_pp_byte(raw: str | None, expected: int | None) -> None:
+    assert _pp_byte(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("0xff 0x5 0xa", [255, 5, 10]),
+        ("0x0", [0]),
+        (None, []),
+        ("", []),
+        ("0x1 garbage 0x2", []),  # fail safe to empty, not a partially-decoded list
+    ],
+)
+def test_pp_byte_list(raw: str | None, expected: list[int]) -> None:
+    assert _pp_byte_list(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("0x38 0xca", 202),
+        ("0x38 0xff", None),  # 255 means unassigned
+        ("0x38", None),  # no second byte
+        (None, None),
+    ],
+)
+def test_pp_secondary_application(raw: str | None, expected: int | None) -> None:
+    assert _pp_secondary_application(raw) == expected
