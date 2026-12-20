@@ -94,9 +94,32 @@ class KeyGroup(BaseModel):
     name: str | None = Field(default=None, description="Tag-database name, if it has one")
 
 
+class KeyActions(BaseModel):
+    short_press: str
+    short_release: str
+    long_press: str
+    long_release: str
+
+
 class Key(BaseModel):
     key: int = Field(description="Key number from 1, physical or virtual")
     groups: list[KeyGroup]
+    actions: KeyActions | None = Field(
+        default=None,
+        description="Command run on each press event, from JPCommand/SRCommand/LPCommand/"
+        "LRCommand. Only idle, retrigger_timer, on and off are named; any other code is given "
+        "as raw hex and its meaning is not known.",
+    )
+    triggers: list[str] = Field(
+        default_factory=list,
+        description="Sensor units only: what operates this key: movement_in_light, "
+        "movement_in_dark or dark.",
+    )
+    sensor_function: str | None = Field(
+        default=None,
+        description="Sensor units only: the Toolkit sensor function whose four commands match "
+        "these (Day Move, Night Move, Sunset or Any Move). Null if none matches.",
+    )
 
 
 class LogicGroup(BaseModel):
@@ -148,9 +171,9 @@ class UnitDetail(BaseModel):
     keys: list[Key] = Field(
         default_factory=list,
         description="The groups each key of an input unit is assigned to, decoded from the "
-        "BlockAllocation and SecondApplicationBlocks programming parameters. Keys with no "
-        "group are left out, which includes keys that only send a scene trigger. Empty for "
-        "units without BlockAllocation, such as outputs and touchscreens.",
+        "BlockAllocation and SecondApplicationBlocks programming parameters, with what each "
+        "key does. Keys with no group and only idle commands are left out. A key that sends a "
+        "scene trigger may have no group. Empty for outputs and touchscreens.",
     )
     logic: list[ChannelLogic] = Field(
         default_factory=list,
@@ -249,6 +272,29 @@ def _key_blocks(
         if blocks:
             out.append((key, blocks))
     return out
+
+
+_COMMAND_PARAMETERS = ("JPCommand", "SRCommand", "LPCommand", "LRCommand")
+# Named only where the sensor functions in Toolkit's help match the stored codes exactly.
+_COMMAND_NAMES = {0x0: "idle", 0x7: "retrigger_timer", 0xD: "on", 0xF: "off"}
+_SENSOR_FUNCTIONS = {
+    (0x7, 0x0, 0x0, 0x0): "Day Move",
+    (0xD, 0x7, 0x7, 0x0): "Night Move",
+    (0xD, 0xF, 0x7, 0xF): "Sunset",
+    (0xD, 0x7, 0x0, 0x7): "Any Move",
+}
+_SENSOR_TRIGGERS = {
+    "PIRLightMovement": "movement_in_light",
+    "PIRDarkMovement": "movement_in_dark",
+    "PIRDark": "dark",
+}
+
+
+def _key_commands(pp: dict[str, str]) -> dict[int, tuple[int, int, int, int]]:
+    """{key_number: (short press, short release, long press, long release)} command codes."""
+    columns = [_pp_byte_list(pp.get(name)) for name in _COMMAND_PARAMETERS]
+    rows = zip(*columns, strict=False)
+    return {key: (a, b, c, d) for key, (a, b, c, d) in enumerate(rows, start=1)}
 
 
 def _channel_logic(pp: dict[str, str], groups: list[int]) -> list[tuple[int, list[int]]]:
@@ -441,9 +487,15 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
         primary_app = _pp_byte(pp.get("Application"))
         secondary_app = _pp_secondary_application(pp.get("Application"))
         keys: list[Key] = []
-        for key, blocks in _key_blocks(
-            pp.get("BlockAllocation"), button_groups, pp.get("SecondApplicationBlocks")
-        ):
+        allocated = dict(
+            _key_blocks(pp.get("BlockAllocation"), button_groups, pp.get("SecondApplicationBlocks"))
+        )
+        commands = _key_commands(pp) if "BlockAllocation" in pp else {}
+        is_sensor = any(name in pp for name in _SENSOR_TRIGGERS)
+        active = {key for key, codes in commands.items() if any(codes)}
+        for key in sorted(allocated.keys() | active):
+            blocks = allocated.get(key, [])
+            codes = commands.get(key)
             key_groups: list[KeyGroup] = []
             for block, group_address, on_secondary in blocks:
                 app = secondary_app if on_secondary else primary_app
@@ -456,7 +508,28 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
                 key_groups.append(
                     KeyGroup(block=block, application=app, group=group_address, name=name)
                 )
-            keys.append(Key(key=key, groups=key_groups))
+            actions = None
+            if codes is not None:
+                named = [_COMMAND_NAMES.get(code, hex(code)) for code in codes]
+                actions = KeyActions(
+                    short_press=named[0],
+                    short_release=named[1],
+                    long_press=named[2],
+                    long_release=named[3],
+                )
+            keys.append(
+                Key(
+                    key=key,
+                    groups=key_groups,
+                    actions=actions,
+                    triggers=[
+                        label
+                        for name, label in _SENSOR_TRIGGERS.items()
+                        if (_pp_byte(pp.get(name)) or 0) >> (key - 1) & 1
+                    ],
+                    sensor_function=_SENSOR_FUNCTIONS.get(codes) if is_sensor and codes else None,
+                )
+            )
 
         functions = _pp_byte_list(pp.get("LogicFunction"))
         logic: list[ChannelLogic] = []

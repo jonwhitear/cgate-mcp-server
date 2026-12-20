@@ -47,7 +47,8 @@ untested on them.
 | `PCLOCALU` (PC interface) | 5500PCU | 5.4 | none needed |
 
 The decoding comes from undocumented tag-database parameters and is only partly confirmed
-against the hardware. Press actions, sensor behaviour and `RELAY4` logic are not decoded. Values
+against the hardware. Only some press commands are named, and
+sensor timers, light levels and `RELAY4` logic are not decoded. Values
 come from C-Gate's tag database, not the unit itself, so they can be out of date.
 
 ## Safety
@@ -70,7 +71,7 @@ docker run -d --read-only -p 8080:8080 \
   -e CBUS_MCP_CGATE_PROJECT=<project name> \
   -e CBUS_MCP_CGATE_NETWORKS=<network number> \
   -e CBUS_MCP_AUTH_TOKEN=<a long random token> \
-  jonwhitear/cbus-mcp:v0.1.4
+  jonwhitear/cbus-mcp:v0.1.5
 ```
 
 Then point an MCP client at it:
@@ -86,7 +87,7 @@ the trust boundary):
 ```
 docker run -i --rm -e CBUS_MCP_TRANSPORT=stdio \
   -e CBUS_MCP_CGATE_HOST=<c-gate host> -e CBUS_MCP_CGATE_PROJECT=<project> \
-  -e CBUS_MCP_CGATE_NETWORKS=<network> jonwhitear/cbus-mcp:v0.1.4
+  -e CBUS_MCP_CGATE_NETWORKS=<network> jonwhitear/cbus-mcp:v0.1.5
 ```
 
 `GET /healthz` is liveness. `GET /readyz` returns 200 only when C-Gate is reachable and every

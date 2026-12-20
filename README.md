@@ -44,7 +44,8 @@ untested on them.
 | `PCLOCALU` (PC interface) | 5500PCU | 5.4 | none needed |
 
 The decoding comes from undocumented tag-database parameters and is only partly confirmed
-against the hardware. Press actions, sensor behaviour and `RELAY4` logic are not decoded. Values
+against the hardware. Only some press commands are named, and
+sensor timers, light levels and `RELAY4` logic are not decoded. Values
 come from C-Gate's tag database, not the unit itself, so they can be out of date.
 
 ## Configuration

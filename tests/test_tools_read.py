@@ -167,7 +167,7 @@ def _keys(data: Any) -> dict[int, list[tuple[int, int]]]:
     ("unit", "expected"),
     [
         # KEYB4: key 3 drives two blocks; keys 2 and 4 only trigger scenes.
-        (10, {1: [(56, 17)], 3: [(56, 23), (56, 24)]}),
+        (10, {1: [(56, 17)], 2: [], 3: [(56, 23), (56, 24)], 4: []}),
         # Keys are not in block order, and key 2's block is on the secondary application.
         (
             15,
@@ -221,6 +221,30 @@ def test_channel_logic_skips_unused_logic_groups() -> None:
     pp = {"LogicGA13Associations": "0x1", "LogicGA14Associations": "0x0 0x1"}
     assert _channel_logic(pp, groups) == [(2, [9])]
     assert _channel_logic({}, []) == []
+
+
+async def test_get_unit_names_sensor_key_functions_and_triggers(mcp_pair: Pair) -> None:
+    data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": 11})
+    keys = {k["key"]: k for k in data["keys"]}
+    assert {n: (keys[n]["sensor_function"], keys[n]["triggers"]) for n in (1, 2, 3)} == {
+        1: ("Day Move", ["movement_in_light"]),
+        2: ("Night Move", ["movement_in_dark"]),
+        3: ("Sunset", ["dark"]),
+    }
+    assert keys[3]["groups"] == []
+    assert keys[2]["actions"] == {
+        "short_press": "on",
+        "short_release": "retrigger_timer",
+        "long_press": "retrigger_timer",
+        "long_release": "idle",
+    }
+
+
+async def test_get_unit_leaves_unknown_commands_raw_on_keypads(mcp_pair: Pair) -> None:
+    data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": 10})
+    key = data["keys"][0]
+    assert key["actions"]["short_release"] == "0xb"
+    assert key["sensor_function"] is None and key["triggers"] == []
 
 
 async def test_get_unit_no_control_app_group_assigned(mcp_pair: Pair) -> None:

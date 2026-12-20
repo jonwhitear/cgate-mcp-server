@@ -424,3 +424,17 @@ channel). `get_unit` reports this as `logic`. `LogicFunction` is 0 everywhere he
 recalling the kitchen scene that sets the limits to 30%, 60% and 80% visibly dimmed the lights,
 while the Kitchen Downlights group still read 100%. So 0 is AND, and a group's level is not
 necessarily the channel's output. The `DIMMER3` associations were not tested.
+
+### 6.7 Some press commands named from the sensor functions (2026-12-20)
+
+`JPCommand`, `SRCommand`, `LPCommand` and `LRCommand` hold each key's command for short press,
+short release, long press and long release. On the sensors here, keys match the four sensor
+function tables in Toolkit's help exactly (Day Move, Night Move, Sunset, Any Move), which gives
+`0x0` idle, `0x7` retrigger timer, `0xd` on and `0xf` off. `PIRLightMovement`, `PIRDarkMovement`
+and `PIRDark` are bitmasks of the keys that movement in light, movement in dark and darkness
+operate. Other codes (`0x1`, `0x2`, `0xb`, `0xc`, `0xe` seen) are not identified. This is a
+match against documentation, **not confirmed on hardware**.
+
+Open question (2026-12-20): the kitchen lights come on when the owner walks in during the day.
+Either the sensor counts the kitchen as dark (Night Move), or retrigger timer also switches on a
+group that is off. Not yet distinguished.

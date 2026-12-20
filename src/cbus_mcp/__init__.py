@@ -1,3 +1,3 @@
 """MCP server for C-Bus via C-Gate."""
 
-__version__ = "0.1.4"
+__version__ = "0.1.5"
