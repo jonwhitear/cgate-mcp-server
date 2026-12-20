@@ -109,8 +109,8 @@ class ChannelLogic(BaseModel):
     group: int | None = Field(description="The channel's own lighting group, null if unused")
     name: str | None = None
     function: int | None = Field(
-        description="Raw LogicFunction value: AND or OR. 0 is inferred to be AND (the lower "
-        "level wins) from how light-limit groups are wired; not confirmed on hardware."
+        description="Raw LogicFunction value: AND or OR. 0 is AND (the lower level wins), "
+        "confirmed on a dimmer with light-limit groups; other values have not been seen."
     )
     logic_groups: list[LogicGroup]
 
