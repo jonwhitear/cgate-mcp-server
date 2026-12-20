@@ -40,14 +40,14 @@ untested on them.
 | `SENPIRIA`, `SENPIRIB` | 5751L, 5753L | 1.2, 2.3, 2.4 | block and key groups |
 | `SENPILL` | 5753PEIRL | 2.3 | block and key groups |
 | `SENPIROA` | 5750WPL | 2.4 | block and key groups |
-| `DIMDN8` | L5508D1A | 1.3, 2.7 | channel groups |
-| `RELDN4`, `RELDN12` | L5504RVF, L5512RVF | 2.7 | channel groups |
+| `DIMDN8` | L5508D1A | 1.3, 2.7 | channel groups, channel logic |
+| `RELDN4`, `RELDN12` | L5504RVF, L5512RVF | 2.7 | channel groups (logic decoder untested: none set) |
 | `RELAY4` | 5504RDP | 1.0 | channel groups |
 | `RELDF1` (fan controller) | L5501RFCP | 2.6 | channel group |
 | `PCLOCALU` (PC interface) | 5500PCU | 5.4 | none needed |
 
 The decoding comes from undocumented tag-database parameters and is only partly confirmed
-against the hardware. Press actions, sensor behaviour and output logic are not decoded. Values
+against the hardware. Press actions, sensor behaviour and `RELAY4` logic are not decoded. Values
 come from C-Gate's tag database, not the unit itself, so they can be out of date.
 
 ## Safety
@@ -70,7 +70,7 @@ docker run -d --read-only -p 8080:8080 \
   -e CBUS_MCP_CGATE_PROJECT=<project name> \
   -e CBUS_MCP_CGATE_NETWORKS=<network number> \
   -e CBUS_MCP_AUTH_TOKEN=<a long random token> \
-  jonwhitear/cbus-mcp:v0.1.3
+  jonwhitear/cbus-mcp:v0.1.4
 ```
 
 Then point an MCP client at it:
@@ -86,7 +86,7 @@ the trust boundary):
 ```
 docker run -i --rm -e CBUS_MCP_TRANSPORT=stdio \
   -e CBUS_MCP_CGATE_HOST=<c-gate host> -e CBUS_MCP_CGATE_PROJECT=<project> \
-  -e CBUS_MCP_CGATE_NETWORKS=<network> jonwhitear/cbus-mcp:v0.1.3
+  -e CBUS_MCP_CGATE_NETWORKS=<network> jonwhitear/cbus-mcp:v0.1.4
 ```
 
 `GET /healthz` is liveness. `GET /readyz` returns 200 only when C-Gate is reachable and every

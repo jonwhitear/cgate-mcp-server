@@ -2,8 +2,8 @@ apiVersion: v2
 name: cbus-mcp
 description: MCP server for C-Bus home automation via an existing C-Gate server
 type: application
-version: 0.1.3
+version: 0.1.4
 # Keep in step with the git tag: release.yml fails if the tag is not v<appVersion>.
-appVersion: "0.1.3"
+appVersion: "0.1.4"
 sources:
   - https://github.com/jonwhitear/cgate-mcp-server

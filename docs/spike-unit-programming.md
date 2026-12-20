@@ -412,3 +412,12 @@ allocates key N to block N, so the 6.1 differential test could not tell the two 
 The Toolkit help "Blocks tab" topic agrees that blocks are assigned to keys. `get_unit` now
 reports this as `keys`. **Not yet confirmed with the owner** by pressing keys or in Toolkit.
 
+
+### 6.6 Output channel logic (2026-12-20)
+
+`LogicGA13Associations`..`LogicGA16Associations` hold one flag per channel for the group at
+`GroupAddress` positions 13..16. On the two dimmers that use them, all five limit groups land on
+the channel they are named after (e.g. "Kitchen Pendants Light Limit" on the Kitchen Pendants
+channel). `get_unit` reports this as `logic`. `LogicFunction` is 0 everywhere here; that 0 means
+AND is an inference. `RELAY4` uses `LogicGA0..5Associations`, which is not decoded. **Not yet
+confirmed on hardware.**
