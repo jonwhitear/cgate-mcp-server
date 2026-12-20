@@ -8,6 +8,7 @@ from mcp.server.mcpserver import MCPServer
 
 from cbus_mcp.service import CGateService
 from cbus_mcp.tools.read import (
+    _channel_logic,
     _key_blocks,
     _pp_byte,
     _pp_byte_list,
@@ -196,6 +197,30 @@ def test_key_blocks_skips_unused_blocks_and_tolerates_missing_parameters() -> No
     assert _key_blocks("0x3 0x2", [7, 255], None) == [(1, [(0, 7, False)])]
     assert _key_blocks(None, [7], "0x0") == []
     assert _key_blocks("0x1", [], None) == []
+
+
+@pytest.mark.parametrize(
+    ("unit", "expected"),
+    [
+        (2, {3: (19, [18]), 5: (21, [22]), 6: (3, [40]), 7: (3, [40])}),
+        (5, {1: (27, [41]), 3: (28, [252])}),
+        (1, {}),
+    ],
+)
+async def test_get_unit_decodes_channel_logic(
+    mcp_pair: Pair, unit: int, expected: dict[int, tuple[int, list[int]]]
+) -> None:
+    data = await ok(mcp_pair, "get_unit", {"network": 254, "unit": unit})
+    assert {
+        c["channel"]: (c["group"], [g["group"] for g in c["logic_groups"]]) for c in data["logic"]
+    } == expected
+
+
+def test_channel_logic_skips_unused_logic_groups() -> None:
+    groups = [1] * 12 + [255, 9]
+    pp = {"LogicGA13Associations": "0x1", "LogicGA14Associations": "0x0 0x1"}
+    assert _channel_logic(pp, groups) == [(2, [9])]
+    assert _channel_logic({}, []) == []
 
 
 async def test_get_unit_no_control_app_group_assigned(mcp_pair: Pair) -> None:

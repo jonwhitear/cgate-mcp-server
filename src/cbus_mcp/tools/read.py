@@ -99,6 +99,22 @@ class Key(BaseModel):
     groups: list[KeyGroup]
 
 
+class LogicGroup(BaseModel):
+    group: int
+    name: str | None = Field(default=None, description="Tag-database name, if it has one")
+
+
+class ChannelLogic(BaseModel):
+    channel: int = Field(description="Output channel number from 1")
+    group: int | None = Field(description="The channel's own lighting group, null if unused")
+    name: str | None = None
+    function: int | None = Field(
+        description="Raw LogicFunction value: AND or OR. 0 is AND (the lower level wins), "
+        "confirmed on a dimmer with light-limit groups; other values have not been seen."
+    )
+    logic_groups: list[LogicGroup]
+
+
 class UnitDetail(BaseModel):
     network: int
     unit: int
@@ -135,6 +151,13 @@ class UnitDetail(BaseModel):
         "BlockAllocation and SecondApplicationBlocks programming parameters. Keys with no "
         "group are left out, which includes keys that only send a scene trigger. Empty for "
         "units without BlockAllocation, such as outputs and touchscreens.",
+    )
+    logic: list[ChannelLogic] = Field(
+        default_factory=list,
+        description="Output channels whose level also depends on logic groups, from the "
+        "LogicGA13..16Associations programming parameters, so switching the channel's own group "
+        "may not give that level. Only channels with a logic group are listed. Empty does not "
+        "prove there is no logic: other output families (RELAY4) store it differently.",
     )
     scenes: list[Scene] = Field(
         default_factory=list,
@@ -226,6 +249,23 @@ def _key_blocks(
         if blocks:
             out.append((key, blocks))
     return out
+
+
+def _channel_logic(pp: dict[str, str], groups: list[int]) -> list[tuple[int, list[int]]]:
+    """[(channel_number, [logic_group, ...]), ...] for channels that have any.
+
+    LogicGA13Associations..LogicGA16Associations hold one flag per channel, saying whether the
+    channel uses the logic group at GroupAddress positions 13..16 (indexes 12..15).
+    """
+    channels: dict[int, list[int]] = {}
+    for index, group in enumerate(groups[12:16], start=12):
+        if group == _UNUSED_GROUP:
+            continue
+        flags = _pp_byte_list(pp.get(f"LogicGA{index + 1}Associations"))
+        for channel, flag in enumerate(flags, start=1):
+            if flag:
+                channels.setdefault(channel, []).append(group)
+    return sorted(channels.items())
 
 
 def _scene_slots(
@@ -355,9 +395,9 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
         Also decodes button/scene wiring from the tag database's programming parameters, where
         present: control_app_group (which trigger/scene a control button fires), keys (the groups
         each key of an input unit is assigned to), button_groups (group per block or output
-        channel slot), and scenes (groups and levels this unit's local
-        scene sets when recalled). See docs/spike-unit-programming.md for how these were worked
-        out and their limits.
+        channel slot), logic (output channels that also depend on logic groups), and scenes
+        (groups and levels this unit's local scene sets when recalled). See
+        docs/spike-unit-programming.md for how these were worked out and their limits.
 
         Keep this output before changing a unit's configuration: it is the restore point.
         """
@@ -418,6 +458,22 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
                 )
             keys.append(Key(key=key, groups=key_groups))
 
+        functions = _pp_byte_list(pp.get("LogicFunction"))
+        logic: list[ChannelLogic] = []
+        for channel, logic_groups in _channel_logic(pp, button_groups):
+            own = button_groups[channel - 1] if channel <= len(button_groups) else _UNUSED_GROUP
+            logic.append(
+                ChannelLogic(
+                    channel=channel,
+                    group=None if own == _UNUSED_GROUP else own,
+                    name=lighting_names.get(own),
+                    function=functions[channel - 1] if channel <= len(functions) else None,
+                    logic_groups=[
+                        LogicGroup(group=g, name=lighting_names.get(g)) for g in logic_groups
+                    ],
+                )
+            )
+
         return UnitDetail(
             network=network,
             unit=unit,
@@ -427,6 +483,7 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
             control_app_group_name=control_app_group_name,
             button_groups=button_groups,
             keys=keys,
+            logic=logic,
             scenes=scenes,
         )
 
