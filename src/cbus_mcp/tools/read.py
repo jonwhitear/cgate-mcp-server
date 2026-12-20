@@ -138,6 +138,27 @@ class ChannelLogic(BaseModel):
     logic_groups: list[LogicGroup]
 
 
+class FanSettings(BaseModel):
+    speeds: int | None = Field(
+        description="Number of speeds (1, 2 or 3), read from the two thresholds: both 0 is 1, "
+        "equal is 2 (low and high), different is 3. speed_labels keeps all four regardless."
+    )
+    kickstart_seconds: float | None = Field(description="Full-power start time (RestrikeDelay)")
+    changeover_seconds: float | None = Field(description="ChangeOverDelay")
+    low_to_medium_level: int | None = Field(
+        description="Group level (0-255) threshold between low and medium speed"
+    )
+    medium_to_high_level: int | None = Field(
+        description="Group level (0-255) threshold between medium and high speed"
+    )
+    speed_labels: list[str] = Field(description="Off, low, medium and high labels")
+    trigger_group: int | None = Field(
+        description="Trigger control (202) group this fan responds to, null if none"
+    )
+    trigger_group_name: str | None = None
+    action_selector: int | None = Field(description="Action on trigger_group it responds to")
+
+
 class UnitDetail(BaseModel):
     network: int
     unit: int
@@ -181,6 +202,11 @@ class UnitDetail(BaseModel):
         "LogicGA13..16Associations programming parameters, so switching the channel's own group "
         "may not give that level. Only channels with a logic group are listed. Empty does not "
         "prove there is no logic: other output families (RELAY4) store it differently.",
+    )
+    fan: FanSettings | None = Field(
+        default=None,
+        description="Sweep fan controller settings; null for other units. The delays are "
+        "converted at 16 ms per step, confirmed by changing one kickstart time in Toolkit.",
     )
     scenes: list[Scene] = Field(
         default_factory=list,
@@ -312,6 +338,22 @@ def _channel_logic(pp: dict[str, str], groups: list[int]) -> list[tuple[int, lis
             if flag:
                 channels.setdefault(channel, []).append(group)
     return sorted(channels.items())
+
+
+_DELAY_STEP_S = 0.016
+
+
+def _delay_seconds(raw: str | None) -> float | None:
+    steps = _pp_byte(raw)
+    return None if steps is None else round(steps * _DELAY_STEP_S, 1)
+
+
+def _fan_speeds(low: int | None, high: int | None) -> int | None:
+    if low is None or high is None:
+        return None
+    if low == high:
+        return 1 if low == 0 else 2
+    return 3
 
 
 def _scene_slots(
@@ -547,6 +589,34 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
                 )
             )
 
+        fan = None
+        if "FanTriggerGroup" in pp:
+            trigger_group = _pp_byte(pp.get("FanTriggerGroup"))
+            if trigger_group == _UNUSED_GROUP:
+                trigger_group = None
+            triggers = db.application(TRIGGER_APP)
+            low = _pp_byte(pp.get("LowToMedThresholdLevel"))
+            high = _pp_byte(pp.get("MedToHighThresholdLevel"))
+            fan = FanSettings(
+                kickstart_seconds=_delay_seconds(pp.get("RestrikeDelay")),
+                changeover_seconds=_delay_seconds(pp.get("ChangeOverDelay")),
+                speeds=_fan_speeds(low, high),
+                low_to_medium_level=low,
+                medium_to_high_level=high,
+                speed_labels=[
+                    pp.get(f"Label{speed}", "") for speed in ("Off", "Low", "Med", "High")
+                ],
+                trigger_group=trigger_group,
+                trigger_group_name=next(
+                    (g.name for g in triggers.groups if g.address == trigger_group), None
+                )
+                if triggers
+                else None,
+                action_selector=None
+                if trigger_group is None
+                else _pp_byte(pp.get("FanActionSelector")),
+            )
+
         return UnitDetail(
             network=network,
             unit=unit,
@@ -557,6 +627,7 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
             button_groups=button_groups,
             keys=keys,
             logic=logic,
+            fan=fan,
             scenes=scenes,
         )
 

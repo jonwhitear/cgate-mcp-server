@@ -438,3 +438,15 @@ match against documentation, **not confirmed on hardware**.
 Open question (2026-12-20): the kitchen lights come on when the owner walks in during the day.
 Either the sensor counts the kitchen as dark (Night Move), or retrigger timer also switches on a
 group that is off. Not yet distinguished.
+
+### 6.8 Sweep fan controller settings (2026-12-20)
+
+`RestrikeDelay` is the fan's kickstart time in 16 ms steps. **Confirmed with the owner:**
+`SFR_B2` stored 188 with a 3 second kickstart, and 125 after they changed it to 2 seconds in
+Toolkit. `ChangeOverDelay` uses the same step by inference (63 and 62 both show as 1 second).
+`get_unit` reports these as `fan`, with the speed thresholds, labels and trigger wiring.
+`PowerUpDelay` and `StandAloneConfig` are not decoded.
+
+The speed count is in the two thresholds (`LowToMedThresholdLevel`, `MedToHighThresholdLevel`).
+**Confirmed with the owner** by changing `SFR_B2` in Toolkit: 3 speeds stored 85 and 170, 2
+speeds 127 and 127, 1 speed 0 and 0. The labels did not change.

@@ -43,7 +43,7 @@ untested on them.
 | `DIMDN8` | L5508D1A | 1.3, 2.7 | channel groups, channel logic |
 | `RELDN4`, `RELDN12` | L5504RVF, L5512RVF | 2.7 | channel groups (logic decoder untested: none set) |
 | `RELAY4` | 5504RDP | 1.0 | channel groups |
-| `RELDF1` (fan controller) | L5501RFCP | 2.6 | channel group |
+| `RELDF1` (fan controller) | L5501RFCP | 2.6 | channel group, fan settings |
 | `PCLOCALU` (PC interface) | 5500PCU | 5.4 | none needed |
 
 The decoding comes from undocumented tag-database parameters and is only partly confirmed
