@@ -216,6 +216,7 @@ async def test_get_unit_decodes_channel_logic(
     assert {
         c["channel"]: (c["group"], [g["group"] for g in c["logic_groups"]]) for c in data["logic"]
     } == expected
+    assert all(c["function"] == "minimum" for c in data["logic"])
 
 
 def test_channel_logic_skips_unused_logic_groups() -> None:

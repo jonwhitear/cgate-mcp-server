@@ -450,3 +450,8 @@ Toolkit. `ChangeOverDelay` uses the same step by inference (63 and 62 both show 
 The speed count is in the two thresholds (`LowToMedThresholdLevel`, `MedToHighThresholdLevel`).
 **Confirmed with the owner** by changing `SFR_B2` in Toolkit: 3 speeds stored 85 and 170, 2
 speeds 127 and 127, 1 speed 0 and 0. The labels did not change.
+
+### 6.9 `LogicFunction` values (2026-12-20)
+
+**Confirmed with the owner:** setting `DIMMER2` channel 5 to "maximum" in Toolkit changed only
+its `LogicFunction` entry, from 0 to 1. So 0 is minimum (AND) and 1 is maximum (OR), per channel.

@@ -131,9 +131,10 @@ class ChannelLogic(BaseModel):
     channel: int = Field(description="Output channel number from 1")
     group: int | None = Field(description="The channel's own lighting group, null if unused")
     name: str | None = None
-    function: int | None = Field(
-        description="Raw LogicFunction value: AND or OR. 0 is AND (the lower level wins), "
-        "confirmed on a dimmer with light-limit groups; other values have not been seen."
+    function: str | None = Field(
+        description="How the channel's own level and its logic groups combine: minimum (the "
+        "lower level wins, AND) or maximum (the higher wins, OR). Any other stored value is "
+        "given as raw hex."
     )
     logic_groups: list[LogicGroup]
 
@@ -340,6 +341,7 @@ def _channel_logic(pp: dict[str, str], groups: list[int]) -> list[tuple[int, lis
     return sorted(channels.items())
 
 
+_LOGIC_FUNCTIONS = {0: "minimum", 1: "maximum"}
 _DELAY_STEP_S = 0.016
 
 
@@ -582,7 +584,11 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
                     channel=channel,
                     group=None if own == _UNUSED_GROUP else own,
                     name=lighting_names.get(own),
-                    function=functions[channel - 1] if channel <= len(functions) else None,
+                    function=_LOGIC_FUNCTIONS.get(
+                        functions[channel - 1], hex(functions[channel - 1])
+                    )
+                    if channel <= len(functions)
+                    else None,
                     logic_groups=[
                         LogicGroup(group=g, name=lighting_names.get(g)) for g in logic_groups
                     ],
