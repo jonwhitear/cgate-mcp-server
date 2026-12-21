@@ -94,9 +94,32 @@ class KeyGroup(BaseModel):
     name: str | None = Field(default=None, description="Tag-database name, if it has one")
 
 
+class KeyActions(BaseModel):
+    short_press: str
+    short_release: str
+    long_press: str
+    long_release: str
+
+
 class Key(BaseModel):
     key: int = Field(description="Key number from 1, physical or virtual")
     groups: list[KeyGroup]
+    actions: KeyActions | None = Field(
+        default=None,
+        description="Command run on each press event, from JPCommand/SRCommand/LPCommand/"
+        "LRCommand. Only idle, retrigger_timer, on and off are named; any other code is given "
+        "as raw hex and its meaning is not known.",
+    )
+    triggers: list[str] = Field(
+        default_factory=list,
+        description="Sensor units only: what operates this key: movement_in_light, "
+        "movement_in_dark or dark.",
+    )
+    sensor_function: str | None = Field(
+        default=None,
+        description="Sensor units only: the Toolkit sensor function whose four commands match "
+        "these (Day Move, Night Move, Sunset or Any Move). Null if none matches.",
+    )
 
 
 class LogicGroup(BaseModel):
@@ -108,11 +131,33 @@ class ChannelLogic(BaseModel):
     channel: int = Field(description="Output channel number from 1")
     group: int | None = Field(description="The channel's own lighting group, null if unused")
     name: str | None = None
-    function: int | None = Field(
-        description="Raw LogicFunction value: AND or OR. 0 is AND (the lower level wins), "
-        "confirmed on a dimmer with light-limit groups; other values have not been seen."
+    function: str | None = Field(
+        description="How the channel's own level and its logic groups combine: minimum (the "
+        "lower level wins, AND) or maximum (the higher wins, OR). Any other stored value is "
+        "given as raw hex."
     )
     logic_groups: list[LogicGroup]
+
+
+class FanSettings(BaseModel):
+    speeds: int | None = Field(
+        description="Number of speeds (1, 2 or 3), read from the two thresholds: both 0 is 1, "
+        "equal is 2 (low and high), different is 3. speed_labels keeps all four regardless."
+    )
+    kickstart_seconds: float | None = Field(description="Full-power start time (RestrikeDelay)")
+    changeover_seconds: float | None = Field(description="ChangeOverDelay")
+    low_to_medium_level: int | None = Field(
+        description="Group level (0-255) threshold between low and medium speed"
+    )
+    medium_to_high_level: int | None = Field(
+        description="Group level (0-255) threshold between medium and high speed"
+    )
+    speed_labels: list[str] = Field(description="Off, low, medium and high labels")
+    trigger_group: int | None = Field(
+        description="Trigger control (202) group this fan responds to, null if none"
+    )
+    trigger_group_name: str | None = None
+    action_selector: int | None = Field(description="Action on trigger_group it responds to")
 
 
 class UnitDetail(BaseModel):
@@ -148,9 +193,9 @@ class UnitDetail(BaseModel):
     keys: list[Key] = Field(
         default_factory=list,
         description="The groups each key of an input unit is assigned to, decoded from the "
-        "BlockAllocation and SecondApplicationBlocks programming parameters. Keys with no "
-        "group are left out, which includes keys that only send a scene trigger. Empty for "
-        "units without BlockAllocation, such as outputs and touchscreens.",
+        "BlockAllocation and SecondApplicationBlocks programming parameters, with what each "
+        "key does. Keys with no group and only idle commands are left out. A key that sends a "
+        "scene trigger may have no group. Empty for outputs and touchscreens.",
     )
     logic: list[ChannelLogic] = Field(
         default_factory=list,
@@ -158,6 +203,11 @@ class UnitDetail(BaseModel):
         "LogicGA13..16Associations programming parameters, so switching the channel's own group "
         "may not give that level. Only channels with a logic group are listed. Empty does not "
         "prove there is no logic: other output families (RELAY4) store it differently.",
+    )
+    fan: FanSettings | None = Field(
+        default=None,
+        description="Sweep fan controller settings; null for other units. The delays are "
+        "converted at 16 ms per step, confirmed by changing one kickstart time in Toolkit.",
     )
     scenes: list[Scene] = Field(
         default_factory=list,
@@ -251,6 +301,29 @@ def _key_blocks(
     return out
 
 
+_COMMAND_PARAMETERS = ("JPCommand", "SRCommand", "LPCommand", "LRCommand")
+# Named only where the sensor functions in Toolkit's help match the stored codes exactly.
+_COMMAND_NAMES = {0x0: "idle", 0x7: "retrigger_timer", 0xD: "on", 0xF: "off"}
+_SENSOR_FUNCTIONS = {
+    (0x7, 0x0, 0x0, 0x0): "Day Move",
+    (0xD, 0x7, 0x7, 0x0): "Night Move",
+    (0xD, 0xF, 0x7, 0xF): "Sunset",
+    (0xD, 0x7, 0x0, 0x7): "Any Move",
+}
+_SENSOR_TRIGGERS = {
+    "PIRLightMovement": "movement_in_light",
+    "PIRDarkMovement": "movement_in_dark",
+    "PIRDark": "dark",
+}
+
+
+def _key_commands(pp: dict[str, str]) -> dict[int, tuple[int, int, int, int]]:
+    """{key_number: (short press, short release, long press, long release)} command codes."""
+    columns = [_pp_byte_list(pp.get(name)) for name in _COMMAND_PARAMETERS]
+    rows = zip(*columns, strict=False)
+    return {key: (a, b, c, d) for key, (a, b, c, d) in enumerate(rows, start=1)}
+
+
 def _channel_logic(pp: dict[str, str], groups: list[int]) -> list[tuple[int, list[int]]]:
     """[(channel_number, [logic_group, ...]), ...] for channels that have any.
 
@@ -266,6 +339,23 @@ def _channel_logic(pp: dict[str, str], groups: list[int]) -> list[tuple[int, lis
             if flag:
                 channels.setdefault(channel, []).append(group)
     return sorted(channels.items())
+
+
+_LOGIC_FUNCTIONS = {0: "minimum", 1: "maximum"}
+_DELAY_STEP_S = 0.016
+
+
+def _delay_seconds(raw: str | None) -> float | None:
+    steps = _pp_byte(raw)
+    return None if steps is None else round(steps * _DELAY_STEP_S, 1)
+
+
+def _fan_speeds(low: int | None, high: int | None) -> int | None:
+    if low is None or high is None:
+        return None
+    if low == high:
+        return 1 if low == 0 else 2
+    return 3
 
 
 def _scene_slots(
@@ -441,9 +531,15 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
         primary_app = _pp_byte(pp.get("Application"))
         secondary_app = _pp_secondary_application(pp.get("Application"))
         keys: list[Key] = []
-        for key, blocks in _key_blocks(
-            pp.get("BlockAllocation"), button_groups, pp.get("SecondApplicationBlocks")
-        ):
+        allocated = dict(
+            _key_blocks(pp.get("BlockAllocation"), button_groups, pp.get("SecondApplicationBlocks"))
+        )
+        commands = _key_commands(pp) if "BlockAllocation" in pp else {}
+        is_sensor = any(name in pp for name in _SENSOR_TRIGGERS)
+        active = {key for key, codes in commands.items() if any(codes)}
+        for key in sorted(allocated.keys() | active):
+            blocks = allocated.get(key, [])
+            codes = commands.get(key)
             key_groups: list[KeyGroup] = []
             for block, group_address, on_secondary in blocks:
                 app = secondary_app if on_secondary else primary_app
@@ -456,7 +552,28 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
                 key_groups.append(
                     KeyGroup(block=block, application=app, group=group_address, name=name)
                 )
-            keys.append(Key(key=key, groups=key_groups))
+            actions = None
+            if codes is not None:
+                named = [_COMMAND_NAMES.get(code, hex(code)) for code in codes]
+                actions = KeyActions(
+                    short_press=named[0],
+                    short_release=named[1],
+                    long_press=named[2],
+                    long_release=named[3],
+                )
+            keys.append(
+                Key(
+                    key=key,
+                    groups=key_groups,
+                    actions=actions,
+                    triggers=[
+                        label
+                        for name, label in _SENSOR_TRIGGERS.items()
+                        if (_pp_byte(pp.get(name)) or 0) >> (key - 1) & 1
+                    ],
+                    sensor_function=_SENSOR_FUNCTIONS.get(codes) if is_sensor and codes else None,
+                )
+            )
 
         functions = _pp_byte_list(pp.get("LogicFunction"))
         logic: list[ChannelLogic] = []
@@ -467,11 +584,43 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
                     channel=channel,
                     group=None if own == _UNUSED_GROUP else own,
                     name=lighting_names.get(own),
-                    function=functions[channel - 1] if channel <= len(functions) else None,
+                    function=_LOGIC_FUNCTIONS.get(
+                        functions[channel - 1], hex(functions[channel - 1])
+                    )
+                    if channel <= len(functions)
+                    else None,
                     logic_groups=[
                         LogicGroup(group=g, name=lighting_names.get(g)) for g in logic_groups
                     ],
                 )
+            )
+
+        fan = None
+        if "FanTriggerGroup" in pp:
+            trigger_group = _pp_byte(pp.get("FanTriggerGroup"))
+            if trigger_group == _UNUSED_GROUP:
+                trigger_group = None
+            triggers = db.application(TRIGGER_APP)
+            low = _pp_byte(pp.get("LowToMedThresholdLevel"))
+            high = _pp_byte(pp.get("MedToHighThresholdLevel"))
+            fan = FanSettings(
+                kickstart_seconds=_delay_seconds(pp.get("RestrikeDelay")),
+                changeover_seconds=_delay_seconds(pp.get("ChangeOverDelay")),
+                speeds=_fan_speeds(low, high),
+                low_to_medium_level=low,
+                medium_to_high_level=high,
+                speed_labels=[
+                    pp.get(f"Label{speed}", "") for speed in ("Off", "Low", "Med", "High")
+                ],
+                trigger_group=trigger_group,
+                trigger_group_name=next(
+                    (g.name for g in triggers.groups if g.address == trigger_group), None
+                )
+                if triggers
+                else None,
+                action_selector=None
+                if trigger_group is None
+                else _pp_byte(pp.get("FanActionSelector")),
             )
 
         return UnitDetail(
@@ -484,6 +633,7 @@ def register_read_tools(mcp: MCPServer, service: CGateService) -> None:
             button_groups=button_groups,
             keys=keys,
             logic=logic,
+            fan=fan,
             scenes=scenes,
         )
 

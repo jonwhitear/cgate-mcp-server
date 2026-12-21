@@ -424,3 +424,34 @@ channel). `get_unit` reports this as `logic`. `LogicFunction` is 0 everywhere he
 recalling the kitchen scene that sets the limits to 30%, 60% and 80% visibly dimmed the lights,
 while the Kitchen Downlights group still read 100%. So 0 is AND, and a group's level is not
 necessarily the channel's output. The `DIMMER3` associations were not tested.
+
+### 6.7 Some press commands named from the sensor functions (2026-12-20)
+
+`JPCommand`, `SRCommand`, `LPCommand` and `LRCommand` hold each key's command for short press,
+short release, long press and long release. On the sensors here, keys match the four sensor
+function tables in Toolkit's help exactly (Day Move, Night Move, Sunset, Any Move), which gives
+`0x0` idle, `0x7` retrigger timer, `0xd` on and `0xf` off. `PIRLightMovement`, `PIRDarkMovement`
+and `PIRDark` are bitmasks of the keys that movement in light, movement in dark and darkness
+operate. Other codes (`0x1`, `0x2`, `0xb`, `0xc`, `0xe` seen) are not identified. This is a
+match against documentation, **not confirmed on hardware**.
+
+Open question (2026-12-20): the kitchen lights come on when the owner walks in during the day.
+Either the sensor counts the kitchen as dark (Night Move), or retrigger timer also switches on a
+group that is off. Not yet distinguished.
+
+### 6.8 Sweep fan controller settings (2026-12-20)
+
+`RestrikeDelay` is the fan's kickstart time in 16 ms steps. **Confirmed with the owner:**
+`SFR_B2` stored 188 with a 3 second kickstart, and 125 after they changed it to 2 seconds in
+Toolkit. `ChangeOverDelay` uses the same step by inference (63 and 62 both show as 1 second).
+`get_unit` reports these as `fan`, with the speed thresholds, labels and trigger wiring.
+`PowerUpDelay` and `StandAloneConfig` are not decoded.
+
+The speed count is in the two thresholds (`LowToMedThresholdLevel`, `MedToHighThresholdLevel`).
+**Confirmed with the owner** by changing `SFR_B2` in Toolkit: 3 speeds stored 85 and 170, 2
+speeds 127 and 127, 1 speed 0 and 0. The labels did not change.
+
+### 6.9 `LogicFunction` values (2026-12-20)
+
+**Confirmed with the owner:** setting `DIMMER2` channel 5 to "maximum" in Toolkit changed only
+its `LogicFunction` entry, from 0 to 1. So 0 is minimum (AND) and 1 is maximum (OR), per channel.
