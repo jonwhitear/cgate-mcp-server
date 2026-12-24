@@ -138,6 +138,13 @@ Developed on Python 3.15 with `requires-python >=3.14`. CI runs a 3.14 and 3.15 
 Phase 1 check (2026-12-18): every runtime dependency resolves to binary wheels for Python
 3.15 on linux amd64 and arm64 (glibc and musl), so no fallback to 3.14 was needed.
 
+## Agent skill: openHAB audit
+
+[`skills/cbus-openhab-audit`](skills/cbus-openhab-audit/SKILL.md) is a skill that has an agent compare
+C-Bus with openHAB using this server and an openHAB MCP server, and report unmapped, misnamed,
+doubled and stale items. It only reads. Copy the folder into your agent's skills directory (for
+Claude Code, `~/.claude/skills/`).
+
 ## Development
 
 ```
