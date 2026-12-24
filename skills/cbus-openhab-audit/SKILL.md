@@ -1,11 +1,12 @@
 ---
 name: cbus-openhab-audit
-description: Audit C-Bus against openHAB (missing, dead, misnamed, doubled or stale items) using both MCP servers. Read-only report.
+description: Audit C-Bus against openHAB (dead, misnamed, doubled, stale items) and compare switch scenes, using both MCP servers. Read-only.
 ---
 
 # C-Bus / openHAB audit
 
-Produce a report of where openHAB disagrees with C-Bus.
+Produce a report of where openHAB disagrees with C-Bus, and where switches disagree with each
+other about scenes.
 
 Needs this repository's C-Bus MCP server, an MCP server for openHAB, and an openHAB that uses the
 C-Bus binding. Tool names below are unprefixed; your client may add a server prefix.
@@ -73,8 +74,38 @@ A unit's listed `groups` are incomplete. Also count:
   question.
 - C-Bus names and unit wiring come from C-Gate's tag database, which can lag the installed units.
 
+## Compare scenes
+
+Switches can store different scenes for the same trigger. This needs `get_unit` on every key input
+unit (type `KEY*`, except `KEYGL*`) and any other unit using application 202.
+
+Group each unit's `scenes` by (`control_app_group`, `action`). Name them from `list_triggers`. For
+each pair held by two or more units:
+
+| Check | Finding |
+|---|---|
+| Same group, different levels | Conflict: the result may depend on which command arrives last |
+| Group in some units' scenes but not others | Uneven: covered only if every holding unit responds |
+
+Also flag a scene whose levels contradict its trigger action's name (an "all off" that sets
+something above 0).
+
+For every flagged group, not only conflicts, check whether it is a sensor enable or light limit by
+reading the sensor's enabler fields or the dimmer's `logic`; the group name may not say. A limit or
+enable above 0 turns no light on by itself, so report its actual effect.
+
+- Units sharing a trigger action are expected to respond together. The stored data does not prove
+  it, so say it was not tested.
+- The server infers the action number from the scene's slot. Action 0 may have no stored scene. If
+  an inferred action has no name in `list_triggers`, report the number as unconfirmed.
+- The server does not decode which action a key sends, so do not claim a particular switch triggers
+  a conflict.
+- A scene on a unit with no `control_app_group` is local to that switch: list it, do not compare
+  it.
+- Touchscreen scenes are not decoded. Say so.
+
 ## Report
 
-Lead with findings that affect behaviour (stale, dead, broken, enables, limits), then naming and
+Lead with findings that affect behaviour (stale, dead, broken, enables, limits, scene conflicts), then naming and
 tidy-ups, then likely deliberate items. Give group numbers and item names. State counts (groups,
 mapped groups, links) and anything that could not be checked.

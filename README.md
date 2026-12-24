@@ -142,7 +142,8 @@ Phase 1 check (2026-12-18): every runtime dependency resolves to binary wheels f
 
 [`skills/cbus-openhab-audit`](skills/cbus-openhab-audit/SKILL.md) is a skill that has an agent compare
 C-Bus with openHAB using this server and an openHAB MCP server, and report unmapped, misnamed,
-doubled and stale items. It only reads. Copy the folder into your agent's skills directory (for
+doubled and stale items, and compare the scenes different switches store for the same trigger. It
+only reads. Copy the folder into your agent's skills directory (for
 Claude Code, `~/.claude/skills/`).
 
 ## Development
